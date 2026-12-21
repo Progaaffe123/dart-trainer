@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
@@ -14,11 +14,18 @@ function renderHome(store = createInMemoryStore()) {
 
 describe('HomeScreen', () => {
   it('zeigt Neues Spiel und Spieler, aber kein Fortsetzen ohne unfertiges Spiel', async () => {
-    const { matchService } = renderHome();
-    await matchService.resume();
+    const store = createInMemoryStore();
+    const findUnfinished = vi.spyOn(store.matches, 'findUnfinished');
+    renderHome(store);
+    // Erst warten, bis der eigene resume()-Aufruf der Komponente abgeschlossen ist.
+    await waitFor(() => {
+      expect(findUnfinished).toHaveBeenCalledOnce();
+    });
+    await findUnfinished.mock.results[0]?.value;
     expect(screen.getByRole('button', { name: 'Neues Spiel' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Spieler' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fortsetzen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('zeigt Fortsetzen bei unfertigem Spiel und meldet dessen ID', async () => {

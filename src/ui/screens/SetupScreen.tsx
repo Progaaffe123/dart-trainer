@@ -62,12 +62,13 @@ function Choice<T extends string | number>({ legend, name, options, value, onCha
 
 interface StepperProps {
   label: string;
+  /** Zugänglicher Kurzname für die Knöpfe, z. B. "Legs". */
+  name: string;
   value: number;
   onChange: (value: number) => void;
 }
 
-function Stepper({ label, value, onChange }: StepperProps) {
-  const name = label.split(' ')[0] ?? label;
+function Stepper({ label, name, value, onChange }: StepperProps) {
   return (
     <div className="stepper">
       <span className="stepper__label">{label}</span>
@@ -214,8 +215,8 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
         />
         <Choice legend="Check-in" name="inMode" options={IN_MODES} value={inMode} onChange={setInMode} />
         <Choice legend="Check-out" name="outMode" options={OUT_MODES} value={outMode} onChange={setOutMode} />
-        <Stepper label="Legs (first to)" value={legs} onChange={setLegs} />
-        <Stepper label="Sets (first to)" value={sets} onChange={setSets} />
+        <Stepper label="Legs (first to)" name="Legs" value={legs} onChange={setLegs} />
+        <Stepper label="Sets (first to)" name="Sets" value={sets} onChange={setSets} />
       </section>
 
       <section className="stack" aria-label="Teilnehmer">
