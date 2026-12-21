@@ -1,4 +1,4 @@
-import { dartScore, isDouble, isTriple, type Dart } from '../dart';
+import { createDart, dartScore, isDouble, isTriple, type Dart, type DartError, type Multiplier } from '../dart';
 import { err, ok, type Result } from '../result';
 import type { OutMode, X01Config } from './config';
 import type { X01Error } from './errors';
@@ -304,13 +304,109 @@ function toState(w: Working): X01State {
   };
 }
 
-/** Faltet Ereignisse zu einem Zustand. Ungültige Ereignisse werden übersprungen (addEvent verhindert sie). */
-export function foldEvents(config: X01Config, playerCount: number, events: readonly X01Event[]): X01State {
-  const w: Working = { ...initialState(config, playerCount), visit: null };
-  for (const e of events) {
-    apply(w, config, playerCount, e);
+export interface MalformedEvent {
+  code: 'MALFORMED_EVENT';
+}
+
+/** Fehler eines einzelnen Ereignisses: Regelverstoß, ungültiger Dart oder kaputte Struktur. */
+export type EventError = X01Error | DartError | MalformedEvent;
+
+const MALFORMED: MalformedEvent = { code: 'MALFORMED_EVENT' };
+const MAX_DARTS_PER_VISIT = 3;
+
+function isIntInRange(n: unknown, min: number, max: number): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null;
+}
+
+function checkDart(value: unknown): Result<null, DartError | MalformedEvent> {
+  const dart = asRecord(value);
+  if (dart === null) {
+    return err(MALFORMED);
   }
+  if (dart.kind === 'miss') {
+    return ok(null);
+  }
+  const { number, multiplier } = dart;
+  if (dart.kind !== 'hit' || typeof number !== 'number' || !isIntInRange(multiplier, 1, MAX_DARTS_PER_VISIT)) {
+    return err(MALFORMED);
+  }
+  const created = createDart(number, multiplier as Multiplier);
+  return created.ok ? ok(null) : created;
+}
+
+/** Strukturprüfung eines Ereignisses (für gespeicherte Daten, die nicht über addEvent entstanden sind). */
+export function checkEventShape(value: unknown): Result<null, DartError | MalformedEvent> {
+  const e = asRecord(value);
+  if (e === null) {
+    return err(MALFORMED);
+  }
+  if (e.type === 'dart') {
+    return checkDart(e.dart);
+  }
+  const valid =
+    e.type === 'visitTotal' &&
+    isIntInRange(e.total, 0, Number.MAX_SAFE_INTEGER) &&
+    isIntInRange(e.dartsThrown, 1, MAX_DARTS_PER_VISIT) &&
+    isIntInRange(e.dartsAtDouble, 0, MAX_DARTS_PER_VISIT);
+  return valid ? ok(null) : err(MALFORMED);
+}
+
+export interface ReplayFailure {
+  eventIndex: number;
+  reason: EventError;
+}
+
+/**
+ * Gemeinsame Anwendungsschleife: wendet `events` der Reihe nach an und bricht beim ersten
+ * ungültigen Ereignis ab. Mit `strict` wird zusätzlich die Struktur jedes Ereignisses geprüft.
+ */
+function applyAll(
+  w: Working,
+  config: X01Config,
+  playerCount: number,
+  events: readonly X01Event[],
+  strict: boolean,
+): ReplayFailure | null {
+  for (const [eventIndex, e] of events.entries()) {
+    const shape = strict ? checkEventShape(e) : ok(null);
+    if (!shape.ok) {
+      return { eventIndex, reason: shape.error };
+    }
+    const applied = apply(w, config, playerCount, e);
+    if (!applied.ok) {
+      return { eventIndex, reason: applied.error };
+    }
+  }
+  return null;
+}
+
+function freshWorking(config: X01Config, playerCount: number): Working {
+  return { ...initialState(config, playerCount), visit: null };
+}
+
+/**
+ * Faltet Ereignisse zu einem Zustand. Erwartet eine validierte Ereignisliste (aufgebaut über
+ * newMatch/addEvent/replayMatch); bei einem ungültigen Ereignis endet die Faltung dort.
+ */
+export function foldEvents(config: X01Config, playerCount: number, events: readonly X01Event[]): X01State {
+  const w = freshWorking(config, playerCount);
+  applyAll(w, config, playerCount, events, false);
   return toState(w);
+}
+
+/** Prüft die gesamte Liste streng (Struktur und Regeln); liefert den Zustand oder das erste Problem. */
+export function replayEvents(
+  config: X01Config,
+  playerCount: number,
+  events: readonly X01Event[],
+): Result<X01State, ReplayFailure> {
+  const w = freshWorking(config, playerCount);
+  const failure = applyAll(w, config, playerCount, events, true);
+  return failure === null ? ok(toState(w)) : err(failure);
 }
 
 /** Prüft, ob `e` auf die bisherigen Ereignisse anwendbar ist. */
@@ -320,9 +416,7 @@ export function validateEvent(
   events: readonly X01Event[],
   e: X01Event,
 ): Result<null, X01Error> {
-  const w: Working = { ...initialState(config, playerCount), visit: null };
-  for (const prior of events) {
-    apply(w, config, playerCount, prior);
-  }
+  const w = freshWorking(config, playerCount);
+  applyAll(w, config, playerCount, events, false);
   return apply(w, config, playerCount, e);
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDart, MISS, type Dart, type Multiplier } from '../dart';
 import { err, type Result } from '../result';
 import { validateConfig, type X01Config } from './config';
-import { addEvent, computeState, newMatch, undo, type X01Match } from './match';
+import { addEvent, computeState, newMatch, replayMatch, undo, type X01Event, type X01Match } from './match';
 
 const base: X01Config = {
   startScore: 501,
@@ -36,6 +36,12 @@ function start(config: X01Config = base, players = 2): X01Match {
 
 function throwDarts(m: X01Match, ...labels: string[]): X01Match {
   return labels.reduce((acc, l) => unwrap(addEvent(acc, { type: 'dart', dart: d(l) })), m);
+}
+
+/** Hilfsfunktion: derzeitiger Spieler muss `who` sein, wirft die Darts. */
+function throwDartsBy(m: X01Match, who: number, ...labels: string[]): X01Match {
+  expect(computeState(m).currentPlayer).toBe(who);
+  return throwDarts(m, ...labels);
 }
 
 /** Bringt `who` per Aufnahmen auf `target`; alle anderen werfen Misses. */
@@ -294,11 +300,15 @@ describe('Double-In', () => {
   it('hasDoubledIn wird pro Leg zurückgesetzt', () => {
     const two: X01Config = { ...cfg, legsToWinSet: 2 };
     let m = start(two);
-    m = throwDarts(m, 'D20');
-    expect(computeState(m).hasDoubledIn[0]).toBe(true);
-    // Spieler 0 auf 40 bringen und auschecken geht lang; Spieler 1 steigt ein
-    const s = computeState(throwDarts(m, 'MISS', 'MISS', 'T20', 'S1', 'S1'));
-    expect(s.hasDoubledIn).toEqual([true, false]);
+    m = throwDartsBy(m, 0, 'D20', 'MISS', 'MISS');
+    m = throwDartsBy(m, 1, 'D20', 'MISS', 'MISS');
+    expect(computeState(m).hasDoubledIn).toEqual([true, true]);
+    m = throwDartsBy(bringPlayerTo(m, 0, 40), 0, 'D20');
+    const s = computeState(m);
+    expect(s.legsWon).toEqual([1, 0]);
+    expect(s.legIndex).toBe(1);
+    expect(s.hasDoubledIn).toEqual([false, false]);
+    expect(s.remaining).toEqual([501, 501]);
   });
 });
 
@@ -328,13 +338,26 @@ describe('Legs und Sets', () => {
     expect(s.winner).toBeNull();
   });
 
-  it('Set mit 2 Legs: nach Set 1 (Leg 1: P0, Leg 2: P1) beginnt P1 Set 2', () => {
-    const cfg: X01Config = { ...base, legsToWinSet: 2, setsToWinMatch: 2 };
-    let m = throwDarts(bringToRemaining(start(cfg), 40), 'D20');
+  it('Startspieler rotiert über Sets: Set 2 beginnt mit P1, dessen Leg 2 mit P2', () => {
+    const cfg: X01Config = { ...base, startScore: 301, legsToWinSet: 2, setsToWinMatch: 2 };
+    let m = start(cfg, 3);
+    // Set 1, Leg 1: P0 beginnt und gewinnt
+    m = throwDartsBy(bringPlayerTo(m, 0, 40), 0, 'D20');
     expect(computeState(m).currentPlayer).toBe(1);
-    // Spieler 1 wirft Leg 2 an; Spieler 0 gewinnt es nach Bring-Down nicht trivial, daher P1 gewinnt
-    m = throwDartsBy(m, 1, 'T20', 'T20', 'T20');
-    expect(computeState(m).currentPlayer).toBe(0);
+    // Set 1, Leg 2: P1 beginnt, P0 gewinnt das Set
+    m = throwDartsBy(bringPlayerTo(m, 0, 40), 0, 'D20');
+    let s = computeState(m);
+    expect(s.setsWon).toEqual([1, 0, 0]);
+    expect(s.legsWon).toEqual([0, 0, 0]);
+    expect(s.setIndex).toBe(1);
+    expect(s.legIndex).toBe(0);
+    expect(s.currentPlayer).toBe(1);
+    // Set 2, Leg 1: P1 beginnt und gewinnt
+    m = throwDartsBy(bringPlayerTo(m, 1, 40), 1, 'D20');
+    s = computeState(m);
+    expect(s.legIndex).toBe(1);
+    expect(s.currentPlayer).toBe(2);
+    expect(s.winner).toBeNull();
   });
 
   it('Match-Sieg nach setsToWinMatch', () => {
@@ -351,12 +374,6 @@ describe('Legs und Sets', () => {
     ]);
   });
 });
-
-/** Hilfsfunktion: derzeitiger Spieler muss `who` sein, wirft die Darts. */
-function throwDartsBy(m: X01Match, who: number, ...labels: string[]): X01Match {
-  expect(computeState(m).currentPlayer).toBe(who);
-  return throwDarts(m, ...labels);
-}
 
 describe('visitTotal', () => {
   it('addiert die Summe wie eine Aufnahme', () => {
@@ -383,7 +400,7 @@ describe('visitTotal', () => {
     const m4 = throwDarts(m3, 'MISS', 'MISS', 'MISS');
     const m5 = unwrap(addEvent(m4, { type: 'visitTotal', total: 180, dartsThrown: 3, dartsAtDouble: 0 }));
     const m6 = throwDarts(m5, 'MISS', 'MISS', 'MISS');
-    // Rest 501-540 wäre negativ: Bust
+    // Dritte 180 bei Rest 141 wäre negativ: Bust
     const s = computeState(m6);
     expect(s.remaining[0]).toBe(141);
     const m7 = unwrap(addEvent(m6, { type: 'visitTotal', total: 180, dartsThrown: 3, dartsAtDouble: 0 }));
@@ -411,6 +428,12 @@ describe('visitTotal', () => {
     expect(addEvent(m, { type: 'visitTotal', total: 60, dartsThrown: 3, dartsAtDouble: 0 })).toEqual(
       err({ code: 'VISIT_IN_PROGRESS' }),
     );
+  });
+
+  it('Double-In: Summe 0 steigt nicht ein', () => {
+    const cfg: X01Config = { ...base, inMode: 'double' };
+    const m = unwrap(addEvent(start(cfg), { type: 'visitTotal', total: 0, dartsThrown: 3, dartsAtDouble: 0 }));
+    expect(computeState(m).hasDoubledIn[0]).toBe(false);
   });
 
   it('Double-In: Summe > 0 steigt ein', () => {
@@ -463,5 +486,73 @@ describe('addEvent / undo', () => {
     const m = start();
     expect(undo(m).events).toEqual(m.events);
     expect(undo(m).events).toHaveLength(0);
+  });
+});
+
+describe('replayMatch', () => {
+  const t60: X01Event = { type: 'visitTotal', total: 60, dartsThrown: 3, dartsAtDouble: 0 };
+  const dartEvent = (label: string): X01Event => ({ type: 'dart', dart: d(label) });
+
+  it('gültige Ereignisliste ergibt dasselbe Match wie schrittweises addEvent', () => {
+    let m = throwDarts(start(), 'T20', 'S5', 'MISS');
+    m = unwrap(addEvent(m, t60));
+    const r = unwrap(replayMatch(m.config, m.playerCount, m.events));
+    expect(r).toEqual(m);
+    expect(computeState(r)).toEqual(computeState(m));
+  });
+
+  it('leere Liste ergibt ein neues Match', () => {
+    expect(unwrap(replayMatch(base, 2, []))).toEqual(start());
+  });
+
+  it('Ereignis nach Matchende: INVALID_EVENT mit Index', () => {
+    const won = throwDarts(bringToRemaining(start(), 40), 'D20');
+    const events = [...won.events, dartEvent('S1')];
+    const r = replayMatch(base, 2, events);
+    expect(r).toEqual(err({ code: 'INVALID_EVENT', eventIndex: won.events.length, reason: { code: 'MATCH_OVER' } }));
+  });
+
+  it('T25 in der Liste: INVALID_EVENT mit TRIPLE_BULL', () => {
+    const bad: X01Event = { type: 'dart', dart: { kind: 'hit', number: 25, multiplier: 3 } };
+    const r = replayMatch(base, 2, [dartEvent('S1'), bad]);
+    expect(r).toEqual(err({ code: 'INVALID_EVENT', eventIndex: 1, reason: { code: 'TRIPLE_BULL' } }));
+  });
+
+  it('ungültige Dartzahl: INVALID_EVENT mit INVALID_NUMBER', () => {
+    const bad: X01Event = { type: 'dart', dart: { kind: 'hit', number: 21, multiplier: 1 } };
+    expect(replayMatch(base, 2, [bad])).toEqual(
+      err({ code: 'INVALID_EVENT', eventIndex: 0, reason: { code: 'INVALID_NUMBER', number: 21 } }),
+    );
+  });
+
+  it('visitTotal bei laufender Aufnahme: INVALID_EVENT mit VISIT_IN_PROGRESS', () => {
+    const r = replayMatch(base, 2, [dartEvent('S20'), t60]);
+    expect(r).toEqual(err({ code: 'INVALID_EVENT', eventIndex: 1, reason: { code: 'VISIT_IN_PROGRESS' } }));
+  });
+
+  it('fehlerhafte Config: ConfigError', () => {
+    expect(replayMatch({ ...base, legsToWinSet: 0 }, 2, [])).toEqual(err({ code: 'INVALID_LEGS' }));
+  });
+
+  it('fehlerhafte Spielerzahl: ConfigError', () => {
+    expect(replayMatch(base, 5, [])).toEqual(err({ code: 'INVALID_PLAYER_COUNT' }));
+  });
+
+  const malformed = (e: unknown): X01Event => e as X01Event;
+  it.each([
+    ['unbekannter Typ', { type: 'foo' }],
+    ['unbekannte Dartart', { type: 'dart', dart: { kind: 'x' } }],
+    ['Multiplikator 4', { type: 'dart', dart: { kind: 'hit', number: 20, multiplier: 4 } }],
+    ['Total negativ', { type: 'visitTotal', total: -1, dartsThrown: 3, dartsAtDouble: 0 }],
+    ['Total nicht ganzzahlig', { type: 'visitTotal', total: 1.5, dartsThrown: 3, dartsAtDouble: 0 }],
+    ['dartsThrown 0', { type: 'visitTotal', total: 10, dartsThrown: 0, dartsAtDouble: 0 }],
+    ['dartsThrown 4', { type: 'visitTotal', total: 10, dartsThrown: 4, dartsAtDouble: 0 }],
+    ['dartsAtDouble 4', { type: 'visitTotal', total: 10, dartsThrown: 3, dartsAtDouble: 4 }],
+    ['dartsAtDouble -1', { type: 'visitTotal', total: 10, dartsThrown: 3, dartsAtDouble: -1 }],
+    ['kein Objekt', null],
+  ])('MALFORMED_EVENT: %s', (_name, e) => {
+    expect(replayMatch(base, 2, [malformed(e)])).toEqual(
+      err({ code: 'INVALID_EVENT', eventIndex: 0, reason: { code: 'MALFORMED_EVENT' } }),
+    );
   });
 });

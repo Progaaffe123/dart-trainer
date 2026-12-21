@@ -1,18 +1,27 @@
 import { err, ok, type Result } from '../result';
 import { MAX_PLAYERS, MIN_PLAYERS, validateConfig, type ConfigError, type X01Config } from './config';
 import type { X01Error } from './errors';
-import { foldEvents, validateEvent, type X01Event, type X01State } from './state';
+import type { DartError } from '../dart';
+import { foldEvents, replayEvents, validateEvent, type X01Event, type X01State } from './state';
 
 export type { ConfigError, InMode, OutMode, X01Config } from './config';
 export { validateConfig } from './config';
 export type { X01Error } from './errors';
-export type { LegWinner, VisitRecord, X01Event, X01State } from './state';
+export type { EventError, LegWinner, VisitRecord, X01Event, X01State } from './state';
 
 export interface X01Match {
   readonly config: X01Config;
   readonly playerCount: number;
   readonly events: readonly X01Event[];
 }
+
+export type ReplayError =
+  | ConfigError
+  | {
+      code: 'INVALID_EVENT';
+      eventIndex: number;
+      reason: X01Error | DartError | { code: 'MALFORMED_EVENT' };
+    };
 
 export function newMatch(config: X01Config, playerCount: number): Result<X01Match, ConfigError> {
   if (!Number.isInteger(playerCount) || playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
@@ -25,6 +34,27 @@ export function newMatch(config: X01Config, playerCount: number): Result<X01Matc
   return ok({ config: valid.value, playerCount, events: [] });
 }
 
+/**
+ * Stellt ein Match aus gespeicherten Ereignissen wieder her. Prüft Config, Spielerzahl und jedes
+ * Ereignis in Reihenfolge (Struktur, Darts, Regeln); das erste Problem wird mit Index gemeldet.
+ */
+export function replayMatch(
+  config: X01Config,
+  playerCount: number,
+  events: readonly X01Event[],
+): Result<X01Match, ReplayError> {
+  const fresh = newMatch(config, playerCount);
+  if (!fresh.ok) {
+    return fresh;
+  }
+  const replayed = replayEvents(fresh.value.config, playerCount, events);
+  if (!replayed.ok) {
+    return err({ code: 'INVALID_EVENT', ...replayed.error });
+  }
+  return ok({ ...fresh.value, events: [...events] });
+}
+
+/** Erwartet ein validiertes Match (über newMatch/addEvent/replayMatch aufgebaut); bleibt total. */
 export function computeState(m: X01Match): X01State {
   return foldEvents(m.config, m.playerCount, m.events);
 }
