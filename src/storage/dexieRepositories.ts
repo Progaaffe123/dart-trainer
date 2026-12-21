@@ -1,8 +1,8 @@
+import { validatePlayer, validateStoredMatch } from '../app/validateStoredMatch';
 import type { MatchRepository, Player, PlayerRepository, StorageError, StoredMatch } from '../app/ports';
 import { err, ok, type Result } from '../core/result';
 import { DartDb, type DbOptions } from './db';
 import { toStorageError } from './errors';
-import { validatePlayer, validateStoredMatch } from './validateStoredMatch';
 
 export interface DexieStore {
   players: PlayerRepository;
@@ -62,7 +62,9 @@ function createMatches(db: DartDb): MatchRepository {
   return {
     save: (m) =>
       guard(async () => {
-        await db.matches.put(structuredClone(m));
+        const checked = validateStoredMatch(structuredClone(m), m.id);
+        if (!checked.ok) return checked;
+        await db.matches.put(checked.value);
         return ok(undefined);
       }),
     get: (id) =>

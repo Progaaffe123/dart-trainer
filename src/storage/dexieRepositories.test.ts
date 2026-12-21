@@ -1,5 +1,5 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeRepositoryContract, storedMatch } from '../testing/repositoryContract';
 import { requestPersistentStorage } from './db';
 import { createDexieStore, type DexieStore } from './dexieRepositories';
@@ -103,27 +103,27 @@ describe('Dexie-Repositories: Fehlerfälle', () => {
 });
 
 describe('requestPersistentStorage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('liefert false, wenn navigator.storage.persist fehlt', async () => {
     vi.stubGlobal('navigator', {});
     expect(await requestPersistentStorage()).toBe(false);
-    vi.unstubAllGlobals();
   });
 
   it('liefert false, wenn navigator nicht existiert', async () => {
     vi.stubGlobal('navigator', undefined);
     expect(await requestPersistentStorage()).toBe(false);
-    vi.unstubAllGlobals();
   });
 
   it('liefert das Ergebnis von persist()', async () => {
     vi.stubGlobal('navigator', { storage: { persist: () => Promise.resolve(true) } });
     expect(await requestPersistentStorage()).toBe(true);
-    vi.unstubAllGlobals();
   });
 
   it('wirft nie, auch wenn persist() ablehnt', async () => {
     vi.stubGlobal('navigator', { storage: { persist: () => Promise.reject(new Error('nein')) } });
     expect(await requestPersistentStorage()).toBe(false);
-    vi.unstubAllGlobals();
   });
 });

@@ -97,6 +97,24 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         expect(r.ok && r.value.updatedAt).toBe('2026-12-21T11:00:00.000Z');
       });
 
+      it('save lehnt einen nicht ladbaren Datensatz mit CORRUPT_DATA ab und schreibt nichts', async () => {
+        const r = await fx.matches.save(storedMatch('m1', { eventOrigins: ['human'] }));
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.error.code).toBe('CORRUPT_DATA');
+        const g = await fx.matches.get('m1');
+        expect(g.ok).toBe(false);
+        if (!g.ok) expect(g.error.code).toBe('NOT_FOUND');
+        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: null });
+      });
+
+      it('save eines ungültigen Datensatzes lässt die vorherige gültige Version unverändert', async () => {
+        await fx.matches.save(storedMatch('m1'));
+        const r = await fx.matches.save(storedMatch('m1', { eventOrigins: [] }));
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.error.code).toBe('CORRUPT_DATA');
+        expect(await fx.matches.get('m1')).toEqual({ ok: true, value: storedMatch('m1') });
+      });
+
       it('speichert Kopien: Änderung nach dem Speichern verändert nichts', async () => {
         const m = storedMatch('m1');
         await fx.matches.save(m);

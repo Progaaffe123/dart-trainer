@@ -1,5 +1,6 @@
-import { err, ok } from '../core/result';
-import type { MatchRepository, PlayerRepository, StoredMatch, Player } from './ports';
+import { err, ok, type Result } from '../core/result';
+import type { MatchRepository, PlayerRepository, StorageError, StoredMatch, Player } from './ports';
+import { validateStoredMatch } from './validateStoredMatch';
 
 export interface InMemoryStore {
   players: PlayerRepository;
@@ -10,7 +11,25 @@ export interface InMemoryStore {
 export function createInMemoryStore(): InMemoryStore {
   const players = new Map<string, Player>();
   const matches = new Map<string, StoredMatch>();
-  const allMatches = (): StoredMatch[] => [...matches.values()].map((m) => structuredClone(m));
+  const clone = (m: StoredMatch): Result<StoredMatch, StorageError> => {
+    try {
+      return ok(structuredClone(m));
+    } catch (e) {
+      return err({
+        code: 'UNKNOWN',
+        message: `Das Spiel konnte nicht kopiert werden: ${e instanceof Error ? e.message : String(e)}`,
+      });
+    }
+  };
+  const allMatches = (): Result<StoredMatch[], StorageError> => {
+    const out: StoredMatch[] = [];
+    for (const m of matches.values()) {
+      const c = clone(m);
+      if (!c.ok) return c;
+      out.push(c.value);
+    }
+    return ok(out);
+  };
 
   return {
     players: {
@@ -25,29 +44,38 @@ export function createInMemoryStore(): InMemoryStore {
     },
     matches: {
       save: (m) => {
-        matches.set(m.id, structuredClone(m));
+        const copy = clone(m);
+        if (!copy.ok) return Promise.resolve(copy);
+        const checked = validateStoredMatch(copy.value, m.id);
+        if (!checked.ok) return Promise.resolve(checked);
+        matches.set(m.id, checked.value);
         return Promise.resolve(ok(undefined));
       },
       get: (id) => {
         const m = matches.get(id);
         return Promise.resolve(
-          m === undefined ? err({ code: 'NOT_FOUND', message: `Das Spiel „${id}“ wurde nicht gefunden.` }) : ok(structuredClone(m)),
+          m === undefined ? err({ code: 'NOT_FOUND', message: `Das Spiel „${id}“ wurde nicht gefunden.` }) : clone(m),
         );
       },
       findUnfinished: () => {
-        const latest = allMatches()
+        const all = allMatches();
+        if (!all.ok) return Promise.resolve(all);
+        const latest = all.value
           .filter((m) => m.finishedAt === null)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         return Promise.resolve(ok(latest ?? null));
       },
-      listFinished: () =>
-        Promise.resolve(
+      listFinished: () => {
+        const all = allMatches();
+        if (!all.ok) return Promise.resolve(all);
+        return Promise.resolve(
           ok(
-            allMatches()
+            all.value
               .filter((m) => m.finishedAt !== null)
               .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')),
           ),
-        ),
+        );
+      },
     },
   };
 }

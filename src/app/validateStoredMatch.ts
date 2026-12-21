@@ -1,4 +1,4 @@
-import type { EventOrigin, Participant, Player, StorageError, StoredMatch } from '../app/ports';
+import type { EventOrigin, Participant, Player, StorageError, StoredMatch } from './ports';
 import { validateBotSkill } from '../core/bot';
 import { err, ok, type Result } from '../core/result';
 import { replayMatch, type X01Config, type X01Event } from '../core/x01/match';
