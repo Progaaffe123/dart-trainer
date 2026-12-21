@@ -2,6 +2,7 @@ import { createDart, dartScore, isDouble, isTriple, type Dart, type DartError, t
 import { err, ok, type Result } from '../result';
 import type { OutMode, X01Config } from './config';
 import type { X01Error } from './errors';
+import { validateVisitTotal, type VisitTotalError } from './visitTotal';
 
 export type X01Event =
   | { readonly type: 'dart'; readonly dart: Dart }
@@ -250,27 +251,34 @@ function applyVisitTotal(
   config: X01Config,
   playerCount: number,
   e: Extract<X01Event, { type: 'visitTotal' }>,
-): void {
+): Result<null, VisitTotalError> {
   const p = w.currentPlayer;
   const before = at(w.remaining, p);
-  const after = before - e.total;
-  const bust = after < 0 || (after === 1 && config.outMode !== 'single');
-  const checkout = !bust && after === 0;
-  const base = {
-    darts: null,
-    total: e.total,
-    dartsThrown: e.dartsThrown,
-    dartsAtDouble: e.dartsAtDouble,
-  };
-  if (bust) {
-    closeVisit(w, config, playerCount, { ...base, scored: 0, bust: true, checkout: false }, before);
-    return;
+  const outcome = validateVisitTotal(
+    e.total,
+    e.dartsThrown,
+    e.dartsAtDouble,
+    before,
+    config.outMode,
+    config.inMode,
+    at(w.hasDoubledIn, p),
+  );
+  if (!outcome.ok) {
+    return outcome;
   }
-  w.remaining[p] = after;
+  const { bust, checkout } = outcome.value;
+  const base = { darts: null, total: e.total, dartsAtDouble: e.dartsAtDouble };
+  if (bust) {
+    closeVisit(w, config, playerCount, { ...base, dartsThrown: DART_PER_VISIT, scored: 0, bust, checkout }, before);
+    return ok(null);
+  }
+  w.remaining[p] = before - e.total;
   if (e.total > 0) {
     w.hasDoubledIn[p] = true;
   }
-  closeVisit(w, config, playerCount, { ...base, scored: e.total, bust: false, checkout }, before);
+  const dartsThrown = checkout ? e.dartsThrown : DART_PER_VISIT;
+  closeVisit(w, config, playerCount, { ...base, dartsThrown, scored: e.total, bust, checkout }, before);
+  return ok(null);
 }
 
 function apply(w: Working, config: X01Config, playerCount: number, e: X01Event): Result<null, X01Error> {
@@ -283,7 +291,7 @@ function apply(w: Working, config: X01Config, playerCount: number, e: X01Event):
     if (w.currentVisitDarts.length > 0) {
       return err({ code: 'VISIT_IN_PROGRESS' });
     }
-    applyVisitTotal(w, config, playerCount, e);
+    return applyVisitTotal(w, config, playerCount, e);
   }
   return ok(null);
 }

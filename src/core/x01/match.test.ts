@@ -445,6 +445,45 @@ describe('visitTotal', () => {
   });
 });
 
+describe('visitTotal Plausibilität', () => {
+  it('Nicht-Checkout wird mit dartsThrown 3 gespeichert', () => {
+    const m = unwrap(addEvent(start(), { type: 'visitTotal', total: 60, dartsThrown: 1, dartsAtDouble: 1 }));
+    expect(computeState(m).visits.at(-1)).toMatchObject({ dartsThrown: 3, dartsAtDouble: 1 });
+  });
+
+  it('Bust wird mit dartsThrown 3 gespeichert', () => {
+    const m = bringToRemaining(start(), 21);
+    const m2 = unwrap(addEvent(m, { type: 'visitTotal', total: 20, dartsThrown: 1, dartsAtDouble: 0 }));
+    expect(computeState(m2).visits.at(-1)).toMatchObject({ bust: true, dartsThrown: 3 });
+  });
+
+  it('unmögliche Summe wird von addEvent abgelehnt', () => {
+    expect(addEvent(start(), { type: 'visitTotal', total: 179, dartsThrown: 3, dartsAtDouble: 0 })).toEqual(
+      err({ code: 'TOTAL_IMPOSSIBLE', total: 179 }),
+    );
+  });
+
+  it('Total > 180 wird von addEvent abgelehnt', () => {
+    expect(addEvent(start(), { type: 'visitTotal', total: 181, dartsThrown: 3, dartsAtDouble: 0 })).toEqual(
+      err({ code: 'TOTAL_OUT_OF_RANGE', total: 181 }),
+    );
+  });
+
+  it('replayMatch lehnt unmögliche Summe mit dem VisitTotalError ab', () => {
+    const bad: X01Event = { type: 'visitTotal', total: 179, dartsThrown: 3, dartsAtDouble: 0 };
+    expect(replayMatch(base, 2, [bad])).toEqual(
+      err({ code: 'INVALID_EVENT', eventIndex: 0, reason: { code: 'TOTAL_IMPOSSIBLE', total: 179 } }),
+    );
+  });
+
+  it('replayMatch lehnt Total 181 ab (Bereich, nicht strukturell)', () => {
+    const bad: X01Event = { type: 'visitTotal', total: 181, dartsThrown: 3, dartsAtDouble: 0 };
+    expect(replayMatch(base, 2, [bad])).toEqual(
+      err({ code: 'INVALID_EVENT', eventIndex: 0, reason: { code: 'TOTAL_OUT_OF_RANGE', total: 181 } }),
+    );
+  });
+});
+
 describe('addEvent / undo', () => {
   it('lehnt Ereignisse nach Matchende ab, Match unverändert', () => {
     const m = throwDarts(bringToRemaining(start(), 40), 'D20');

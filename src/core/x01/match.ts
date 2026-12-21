@@ -7,6 +7,8 @@ import { foldEvents, replayEvents, validateEvent, type X01Event, type X01State }
 export type { ConfigError, InMode, OutMode, X01Config } from './config';
 export { validateConfig } from './config';
 export type { X01Error } from './errors';
+export { IMPOSSIBLE_VISIT_TOTALS } from './visitTotal';
+export type { VisitTotalError } from './visitTotal';
 export type { EventError, LegWinner, VisitRecord, X01Event, X01State } from './state';
 
 export interface X01Match {
