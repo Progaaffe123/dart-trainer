@@ -365,6 +365,22 @@ describe('PlayScreen Bot', () => {
     expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
   });
 
+  it('wiederholt eine ausnahmeauslösende Bot-Operation nicht endlos und versucht nach dem Schließen genau einmal erneut', async () => {
+    const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(matchService, 'playBotVisit').mockRejectedValue(new Error('boom'));
+    await humanVisit(user);
+    await advance(700);
+    expect(screen.getByRole('alert')).toHaveTextContent('Unerwarteter Fehler');
+    await advance(5000);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Unerwarteter Fehler');
+    await user.click(key('Meldung schließen'));
+    await advance(700);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await advance(5000);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
   it('spielt nach Bot-Speicherfehler und Undo weiter, sobald der Bot wieder dran ist', async () => {
     const { user, control, matchService } = await setup({ withBot: true, fakeTimers: true });
     const spy = vi.spyOn(matchService, 'playBotVisit');

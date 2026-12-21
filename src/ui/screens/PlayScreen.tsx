@@ -86,6 +86,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
       result = await op();
     } catch (e) {
       setError(`Unerwarteter Fehler: ${e instanceof Error ? e.message : String(e)} Es wurde nichts verändert.`);
+      if (isBot) setBotStalled(true);
       return false;
     } finally {
       busyRef.current = false;
