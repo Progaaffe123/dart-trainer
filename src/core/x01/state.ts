@@ -1,0 +1,328 @@
+import { dartScore, isDouble, isTriple, type Dart } from '../dart';
+import { err, ok, type Result } from '../result';
+import type { OutMode, X01Config } from './config';
+import type { X01Error } from './errors';
+
+export type X01Event =
+  | { readonly type: 'dart'; readonly dart: Dart }
+  | {
+      readonly type: 'visitTotal';
+      readonly total: number;
+      readonly dartsThrown: 1 | 2 | 3;
+      readonly dartsAtDouble: 0 | 1 | 2 | 3;
+    };
+
+export interface VisitRecord {
+  playerIndex: number;
+  /** `null` bei Summeneingabe. */
+  darts: Dart[] | null;
+  /** Rohsumme der geworfenen Punkte. */
+  total: number;
+  /** Tatsächlich abgezogene Punkte (0 bei Bust, ohne Darts vor dem Double-In). */
+  scored: number;
+  bust: boolean;
+  checkout: boolean;
+  dartsThrown: number;
+  dartsAtDouble: number;
+  remainingBefore: number;
+  /** 0-basierter Leg-Index innerhalb des Sets. */
+  leg: number;
+  /** 0-basierter Set-Index. */
+  set: number;
+}
+
+export interface LegWinner {
+  set: number;
+  leg: number;
+  playerIndex: number;
+}
+
+export interface X01State {
+  remaining: number[];
+  hasDoubledIn: boolean[];
+  currentPlayer: number;
+  currentVisitDarts: Dart[];
+  legsWon: number[];
+  setsWon: number[];
+  /** 0-basierter Leg-Index innerhalb des aktuellen Sets. */
+  legIndex: number;
+  setIndex: number;
+  visits: VisitRecord[];
+  legWinners: LegWinner[];
+  winner: number | null;
+}
+
+/** Zugriff auf Spielerlisten; der Index ist durch die Spielerzahl garantiert gültig. */
+function at<T>(list: readonly T[], index: number): T {
+  return list[index] as T;
+}
+
+const DART_PER_VISIT = 3;
+const BULL_DOUBLE = 50;
+
+interface Visit {
+  remainingBefore: number;
+  hasDoubledInBefore: boolean;
+  total: number;
+  scored: number;
+  dartsAtDouble: number;
+}
+
+/** Interner Arbeitszustand: X01State plus die laufende Aufnahme. */
+interface Working extends X01State {
+  visit: Visit | null;
+}
+
+function isCheckable(remaining: number, outMode: OutMode): boolean {
+  switch (outMode) {
+    case 'single':
+      return false;
+    case 'double':
+      return (remaining >= 2 && remaining <= 40 && remaining % 2 === 0) || remaining === BULL_DOUBLE;
+    case 'master':
+      return (
+        (remaining >= 2 && remaining <= 40 && remaining % 2 === 0) ||
+        (remaining >= 3 && remaining <= 60 && remaining % 3 === 0) ||
+        remaining === BULL_DOUBLE
+      );
+  }
+}
+
+function isValidFinish(d: Dart, outMode: OutMode): boolean {
+  switch (outMode) {
+    case 'single':
+      return true;
+    case 'double':
+      return isDouble(d);
+    case 'master':
+      return isDouble(d) || isTriple(d);
+  }
+}
+
+function legStarter(w: X01State, playerCount: number): number {
+  return (w.setIndex + w.legIndex) % playerCount;
+}
+
+export function initialState(config: X01Config, playerCount: number): X01State {
+  return {
+    remaining: Array.from({ length: playerCount }, () => config.startScore),
+    hasDoubledIn: Array.from({ length: playerCount }, () => config.inMode === 'straight'),
+    currentPlayer: 0,
+    currentVisitDarts: [],
+    legsWon: Array.from({ length: playerCount }, () => 0),
+    setsWon: Array.from({ length: playerCount }, () => 0),
+    legIndex: 0,
+    setIndex: 0,
+    visits: [],
+    legWinners: [],
+    winner: null,
+  };
+}
+
+function beginVisit(w: Working): Visit {
+  w.visit ??= {
+    remainingBefore: at(w.remaining, w.currentPlayer),
+    hasDoubledInBefore: at(w.hasDoubledIn, w.currentPlayer),
+    total: 0,
+    scored: 0,
+    dartsAtDouble: 0,
+  };
+  return w.visit;
+}
+
+function nextPlayer(w: Working, playerCount: number): void {
+  w.currentPlayer = (w.currentPlayer + 1) % playerCount;
+}
+
+/** Beendet das Leg für `p`; aktualisiert Legs/Sets/Sieger und bereitet das nächste Leg vor. */
+function finishLeg(w: Working, config: X01Config, playerCount: number, p: number): void {
+  w.legWinners.push({ set: w.setIndex, leg: w.legIndex, playerIndex: p });
+  w.legsWon[p] = at(w.legsWon, p) + 1;
+  w.currentVisitDarts = [];
+  w.visit = null;
+  if (at(w.legsWon, p) >= config.legsToWinSet) {
+    w.setsWon[p] = at(w.setsWon, p) + 1;
+    w.legsWon = w.legsWon.map(() => 0);
+    if (at(w.setsWon, p) >= config.setsToWinMatch) {
+      w.winner = p;
+      w.currentPlayer = p;
+      return;
+    }
+    w.setIndex += 1;
+    w.legIndex = 0;
+  } else {
+    w.legIndex += 1;
+  }
+  w.remaining = w.remaining.map(() => config.startScore);
+  w.hasDoubledIn = w.hasDoubledIn.map(() => config.inMode === 'straight');
+  w.currentPlayer = legStarter(w, playerCount);
+}
+
+function closeVisit(
+  w: Working,
+  config: X01Config,
+  playerCount: number,
+  record: Omit<VisitRecord, 'playerIndex' | 'remainingBefore' | 'leg' | 'set'>,
+  remainingBefore: number,
+): void {
+  const p = w.currentPlayer;
+  w.visits.push({
+    playerIndex: p,
+    remainingBefore,
+    leg: w.legIndex,
+    set: w.setIndex,
+    ...record,
+  });
+  if (record.checkout) {
+    finishLeg(w, config, playerCount, p);
+    return;
+  }
+  w.currentVisitDarts = [];
+  w.visit = null;
+  nextPlayer(w, playerCount);
+}
+
+function applyDart(w: Working, config: X01Config, playerCount: number, dart: Dart): void {
+  const p = w.currentPlayer;
+  const visit = beginVisit(w);
+  const before = at(w.remaining, p);
+  const doubledIn = at(w.hasDoubledIn, p);
+  const raw = dartScore(dart);
+  const counts = doubledIn || isDouble(dart);
+  const after = counts ? before - raw : before;
+
+  if (isCheckable(before, config.outMode)) {
+    visit.dartsAtDouble += 1;
+  }
+  visit.total += raw;
+  w.currentVisitDarts.push(dart);
+
+  const checkout = counts && after === 0 && isValidFinish(dart, config.outMode);
+  const bust = counts && (after < 0 || (after === 0 && !checkout) || (after === 1 && config.outMode !== 'single'));
+
+  if (bust) {
+    w.remaining[p] = visit.remainingBefore;
+    w.hasDoubledIn[p] = visit.hasDoubledInBefore;
+    closeVisit(
+      w,
+      config,
+      playerCount,
+      {
+        darts: w.currentVisitDarts,
+        total: visit.total,
+        scored: 0,
+        bust: true,
+        checkout: false,
+        dartsThrown: w.currentVisitDarts.length,
+        dartsAtDouble: visit.dartsAtDouble,
+      },
+      visit.remainingBefore,
+    );
+    return;
+  }
+
+  if (counts) {
+    w.remaining[p] = after;
+    w.hasDoubledIn[p] = true;
+    visit.scored += raw;
+  }
+  if (checkout || w.currentVisitDarts.length === DART_PER_VISIT) {
+    closeVisit(
+      w,
+      config,
+      playerCount,
+      {
+        darts: w.currentVisitDarts,
+        total: visit.total,
+        scored: visit.scored,
+        bust: false,
+        checkout,
+        dartsThrown: w.currentVisitDarts.length,
+        dartsAtDouble: visit.dartsAtDouble,
+      },
+      visit.remainingBefore,
+    );
+  }
+}
+
+function applyVisitTotal(
+  w: Working,
+  config: X01Config,
+  playerCount: number,
+  e: Extract<X01Event, { type: 'visitTotal' }>,
+): void {
+  const p = w.currentPlayer;
+  const before = at(w.remaining, p);
+  const after = before - e.total;
+  const bust = after < 0 || (after === 1 && config.outMode !== 'single');
+  const checkout = !bust && after === 0;
+  const base = {
+    darts: null,
+    total: e.total,
+    dartsThrown: e.dartsThrown,
+    dartsAtDouble: e.dartsAtDouble,
+  };
+  if (bust) {
+    closeVisit(w, config, playerCount, { ...base, scored: 0, bust: true, checkout: false }, before);
+    return;
+  }
+  w.remaining[p] = after;
+  if (e.total > 0) {
+    w.hasDoubledIn[p] = true;
+  }
+  closeVisit(w, config, playerCount, { ...base, scored: e.total, bust: false, checkout }, before);
+}
+
+function apply(w: Working, config: X01Config, playerCount: number, e: X01Event): Result<null, X01Error> {
+  if (w.winner !== null) {
+    return err({ code: 'MATCH_OVER' });
+  }
+  if (e.type === 'dart') {
+    applyDart(w, config, playerCount, e.dart);
+  } else {
+    if (w.currentVisitDarts.length > 0) {
+      return err({ code: 'VISIT_IN_PROGRESS' });
+    }
+    applyVisitTotal(w, config, playerCount, e);
+  }
+  return ok(null);
+}
+
+function toState(w: Working): X01State {
+  return {
+    remaining: w.remaining,
+    hasDoubledIn: w.hasDoubledIn,
+    currentPlayer: w.currentPlayer,
+    currentVisitDarts: w.currentVisitDarts,
+    legsWon: w.legsWon,
+    setsWon: w.setsWon,
+    legIndex: w.legIndex,
+    setIndex: w.setIndex,
+    visits: w.visits,
+    legWinners: w.legWinners,
+    winner: w.winner,
+  };
+}
+
+/** Faltet Ereignisse zu einem Zustand. Ungültige Ereignisse werden übersprungen (addEvent verhindert sie). */
+export function foldEvents(config: X01Config, playerCount: number, events: readonly X01Event[]): X01State {
+  const w: Working = { ...initialState(config, playerCount), visit: null };
+  for (const e of events) {
+    apply(w, config, playerCount, e);
+  }
+  return toState(w);
+}
+
+/** Prüft, ob `e` auf die bisherigen Ereignisse anwendbar ist. */
+export function validateEvent(
+  config: X01Config,
+  playerCount: number,
+  events: readonly X01Event[],
+  e: X01Event,
+): Result<null, X01Error> {
+  const w: Working = { ...initialState(config, playerCount), visit: null };
+  for (const prior of events) {
+    apply(w, config, playerCount, prior);
+  }
+  return apply(w, config, playerCount, e);
+}
