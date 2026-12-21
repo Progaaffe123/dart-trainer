@@ -22,7 +22,7 @@ Persönliche, offline lauffähige Dart-App (Web-App/PWA für iPhone und iPad). T
 ## Schichten
 
 - `src/core`: reines TypeScript (Regeln, Checkouts, Bot, Statistik). Importiert nichts außerhalb von `src/core` (ESLint `no-restricted-imports`).
-- `src/app`: Anwendungsfälle und Ports (Interfaces für Speicher). Importiert nie `react`, `dexie`, `ui` oder `storage`.
+- `src/app`: Anwendungsfälle und Ports (Interfaces für Speicher). Importiert nie `react`, `dexie`, `ui` oder `storage` (pfadbewusste Regel in `eslint-rules/layer-imports.js`, inkl. Subpfaden).
 - `src/storage`: implementiert die Ports mit Dexie/IndexedDB.
 - `src/ui`: React; spricht nur mit `src/app`.
 - Richtung: `ui → app → core`, `storage → app (Ports) + core`.

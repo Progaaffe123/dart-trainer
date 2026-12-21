@@ -2,9 +2,12 @@ import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import layerImports from './eslint-rules/layer-imports.js';
+
+const layers = { rules: { 'layer-imports': layerImports } };
 
 const restrictedTestProps = ['it', 'test', 'describe'].flatMap((object) =>
-  ['skip', 'only', 'todo'].map((property) => ({
+  ['skip', 'only', 'todo', 'skipIf', 'runIf'].map((property) => ({
     object,
     property,
     message: 'Tests dürfen nicht übersprungen, fokussiert oder als TODO markiert werden.',
@@ -44,64 +47,34 @@ export default tseslint.config(
     },
   },
   {
-    files: ['*.config.{js,ts}'],
+    files: ['*.config.{js,ts}', 'eslint-rules/**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
-    // Kern: nur relative Imports (abhängigkeitsfrei). Tests dürfen vitest nutzen.
-    files: ['src/core/**/*.ts'],
-    ignores: ['src/core/**/*.test.ts'],
+    // Kern: nur Module, die innerhalb von src/core auflösen (Tests zusätzlich vitest).
+    files: ['src/core/**/*.{ts,tsx}'],
+    plugins: { layers },
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '^(?!\\.{1,2}(/|$))',
-              message: 'src/core darf nur relative Imports innerhalb von src/core verwenden.',
-            },
-            {
-              regex: '^(\\.\\./){2,}|^\\.\\./(?!\\.)',
-              message: 'src/core darf nichts außerhalb von src/core importieren.',
-            },
-          ],
-        },
-      ],
+      'layers/layer-imports': ['error', { onlyInside: 'src/core' }],
     },
   },
   {
-    files: ['src/core/**/*.test.ts'],
+    files: ['src/core/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '^(?!\\.{1,2}(/|$)|vitest$)',
-              message: 'Core-Tests dürfen nur relative Imports und vitest verwenden.',
-            },
-          ],
-        },
-      ],
+      'layers/layer-imports': ['error', { onlyInside: 'src/core', allowPackages: ['vitest'] }],
     },
   },
   {
-    // Anwendungsschicht: kein React, kein Dexie, kein UI/Storage.
-    files: ['src/app/**/*.ts'],
-    ignores: ['src/app/**/*.test.ts'],
+    // Anwendungsschicht: kein React, kein Dexie, kein UI/Storage (auch Subpfade).
+    files: ['src/app/**/*.{ts,tsx}'],
+    ignores: ['src/app/**/*.test.{ts,tsx}'],
+    plugins: { layers },
     rules: {
-      'no-restricted-imports': [
+      'layers/layer-imports': [
         'error',
         {
-          paths: [
-            { name: 'react', message: 'src/app darf React nicht importieren.' },
-            { name: 'react-dom', message: 'src/app darf React nicht importieren.' },
-            { name: 'dexie', message: 'src/app darf Dexie nicht importieren (Ports nutzen).' },
-          ],
-          patterns: [
-            { regex: '(^|/)ui(/|$)', message: 'src/app darf die UI-Schicht nicht importieren.' },
-            { regex: '(^|/)storage(/|$)', message: 'src/app darf die Storage-Schicht nicht importieren.' },
-          ],
+          forbidPackages: ['react', 'react-dom', 'dexie'],
+          forbidDirs: ['src/ui', 'src/storage'],
         },
       ],
     },
