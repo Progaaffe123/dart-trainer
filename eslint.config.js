@@ -80,6 +80,21 @@ export default tseslint.config(
     },
   },
   {
+    // UI: spricht nur mit src/app und src/core, nie direkt mit Speicher oder Dexie.
+    files: ['src/ui/**/*.{ts,tsx}'],
+    ignores: ['src/ui/**/*.test.{ts,tsx}', 'src/ui/testUtils.tsx'],
+    plugins: { layers },
+    rules: {
+      'layers/layer-imports': [
+        'error',
+        {
+          forbidPackages: ['dexie'],
+          forbidDirs: ['src/storage'],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
   },

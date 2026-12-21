@@ -5,7 +5,8 @@ export type AppError =
   | { code: 'GAME'; error: X01Error }
   | { code: 'STORAGE'; error: StorageError }
   | { code: 'NOT_BOT_TURN' }
-  | { code: 'INVALID_SETUP'; reason: string };
+  | { code: 'INVALID_SETUP'; reason: string }
+  | { code: 'INVALID_PLAYER_NAME'; reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE' };
 
 function describeGameError(e: X01Error): string {
   switch (e.code) {
@@ -24,6 +25,17 @@ function describeGameError(e: X01Error): string {
   }
 }
 
+function describePlayerNameError(reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE'): string {
+  switch (reason) {
+    case 'EMPTY':
+      return 'Bitte einen Namen eingeben.';
+    case 'TOO_LONG':
+      return 'Der Name darf höchstens 20 Zeichen lang sein.';
+    case 'DUPLICATE':
+      return 'Einen Spieler mit diesem Namen gibt es schon.';
+  }
+}
+
 /** Verständliche deutsche Meldung für die UI. */
 export function describeAppError(e: AppError): string {
   switch (e.code) {
@@ -35,5 +47,7 @@ export function describeAppError(e: AppError): string {
       return 'Der Bot ist gerade nicht am Zug.';
     case 'INVALID_SETUP':
       return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
+    case 'INVALID_PLAYER_NAME':
+      return describePlayerNameError(e.reason);
   }
 }

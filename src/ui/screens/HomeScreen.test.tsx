@@ -1,0 +1,51 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { createInMemoryStore } from '../../app/inMemoryRepositories';
+import { err } from '../../core/result';
+import { renderWithServices } from '../testUtils';
+import { HomeScreen } from './HomeScreen';
+
+function renderHome(store = createInMemoryStore()) {
+  const handlers = { onNewGame: vi.fn(), onPlayers: vi.fn(), onResume: vi.fn() };
+  const view = renderWithServices(<HomeScreen {...handlers} />, store);
+  return { ...view, ...handlers, user: userEvent.setup() };
+}
+
+describe('HomeScreen', () => {
+  it('zeigt Neues Spiel und Spieler, aber kein Fortsetzen ohne unfertiges Spiel', async () => {
+    const { matchService } = renderHome();
+    await matchService.resume();
+    expect(screen.getByRole('button', { name: 'Neues Spiel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Spieler' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fortsetzen' })).not.toBeInTheDocument();
+  });
+
+  it('zeigt Fortsetzen bei unfertigem Spiel und meldet dessen ID', async () => {
+    const store = createInMemoryStore();
+    const first = renderWithServices(<div />, store);
+    const started = await first.matchService.start(
+      { startScore: 501, inMode: 'straight', outMode: 'double', legsToWinSet: 1, setsToWinMatch: 1 },
+      [{ kind: 'bot', name: 'Bot', skill: { targetAverage: 50 } }],
+    );
+    first.unmount();
+    expect(started.ok).toBe(true);
+
+    const { user, onResume } = renderHome(store);
+    await user.click(await screen.findByRole('button', { name: 'Fortsetzen' }));
+    expect(onResume).toHaveBeenCalledWith(started.ok ? started.value.id : '');
+  });
+
+  it('zeigt bei Speicherfehler ein Banner, und die übrigen Knöpfe funktionieren', async () => {
+    const store = createInMemoryStore();
+    store.matches.findUnfinished = () =>
+      Promise.resolve(err({ code: 'STORAGE_UNAVAILABLE', message: 'Kein Zugriff auf den Speicher.' }));
+    const { user, onNewGame, onPlayers } = renderHome(store);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kein Zugriff auf den Speicher.');
+    expect(screen.queryByRole('button', { name: 'Fortsetzen' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Neues Spiel' }));
+    await user.click(screen.getByRole('button', { name: 'Spieler' }));
+    expect(onNewGame).toHaveBeenCalledOnce();
+    expect(onPlayers).toHaveBeenCalledOnce();
+  });
+});
