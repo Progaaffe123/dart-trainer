@@ -1,0 +1,391 @@
+import { describe, expect, it } from 'vitest';
+import { createDart, MISS, type Dart } from '../core/dart';
+import { err, type Result } from '../core/result';
+import { seededRng } from '../core/rng';
+import { computeState, type X01Config } from '../core/x01/match';
+import { describeAppError, type AppError } from './appError';
+import { createInMemoryStore } from './inMemoryRepositories';
+import { MatchService } from './matchService';
+import type { MatchRepository, Participant, StorageError, StoredMatch } from './ports';
+
+const CONFIG: X01Config = {
+  startScore: 501,
+  inMode: 'straight',
+  outMode: 'double',
+  legsToWinSet: 1,
+  setsToWinMatch: 1,
+};
+const HUMAN: Participant = { kind: 'human', playerId: 'p1' };
+const BOT: Participant = {
+  kind: 'bot',
+  name: 'Bot',
+  skill: { targetAverage: 60 },
+};
+
+function d(number: number, multiplier: 1 | 2 | 3): Dart {
+  const r = createDart(number, multiplier);
+  if (!r.ok) throw new Error('ungültiger Test-Dart');
+  return r.value;
+}
+
+function unwrap<T, E>(r: Result<T, E>): T {
+  if (!r.ok) throw new Error(`unerwarteter Fehler: ${JSON.stringify(r.error)}`);
+  return r.value;
+}
+
+function expectError<T>(r: Result<T, AppError>): AppError {
+  if (r.ok) throw new Error('Fehler erwartet');
+  return r.error;
+}
+
+function setup(repoWrap?: (r: MatchRepository) => MatchRepository) {
+  const store = createInMemoryStore();
+  const repo = repoWrap ? repoWrap(store.matches) : store.matches;
+  let n = 0;
+  let tick = 0;
+  const service = new MatchService(
+    repo,
+    seededRng(7),
+    () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)),
+    () => `m${String(++n)}`,
+  );
+  return { service, store: store.matches };
+}
+
+const failingSave = (r: MatchRepository): MatchRepository => ({
+  ...r,
+  save: () => Promise.resolve(err<StorageError>({ code: 'QUOTA_EXCEEDED', message: 'Speicher voll' })),
+});
+
+async function startMatch(
+  service: MatchService,
+  participants: Participant[],
+  config: X01Config = CONFIG,
+): Promise<StoredMatch> {
+  return unwrap(await service.start(config, participants));
+}
+
+describe('start', () => {
+  it('speichert ein neues Match mit leeren Ereignissen', async () => {
+    const { service, store } = setup();
+    const m = await startMatch(service, [HUMAN, BOT]);
+    expect(m.id).toBe('m1');
+    expect(m.finishedAt).toBeNull();
+    expect(m.schemaVersion).toBe(1);
+    expect(m.match.events).toEqual([]);
+    expect(m.eventOrigins).toEqual([]);
+    expect(m.createdAt).toBe(m.updatedAt);
+    expect(unwrap(await store.get('m1'))).toEqual(m);
+  });
+
+  const invalid: [string, Participant[]][] = [
+    ['keine Teilnehmer', []],
+    ['fünf Teilnehmer', [HUMAN, HUMAN, HUMAN, HUMAN, HUMAN]],
+    ['leere playerId', [{ kind: 'human', playerId: '  ' }]],
+    ['ungültiger Bot', [{ kind: 'bot', name: 'x', skill: { targetAverage: 500 } }]],
+  ];
+  it.each(invalid)('lehnt %s ab', async (_n, participants) => {
+    const { service, store } = setup();
+    const e = expectError(await service.start(CONFIG, participants));
+    expect(e.code).toBe('INVALID_SETUP');
+    expect(unwrap(await store.findUnfinished())).toBeNull();
+  });
+
+  it.each([
+    [{ ...CONFIG, legsToWinSet: 0 }],
+    [{ ...CONFIG, setsToWinMatch: 0 }],
+    [{ ...CONFIG, startScore: 400 as 501 }],
+  ])('lehnt ungültige Konfiguration ab', async (config) => {
+    const { service } = setup();
+    const e = expectError(await service.start(config, [HUMAN]));
+    expect(e.code).toBe('INVALID_SETUP');
+    expect(describeAppError(e)).not.toBe('');
+  });
+
+  it('meldet Speicherfehler', async () => {
+    const { service } = setup(failingSave);
+    const e = expectError(await service.start(CONFIG, [HUMAN]));
+    expect(e.code).toBe('STORAGE');
+  });
+});
+
+describe('throwDart', () => {
+  it('speichert vor der Rückgabe und führt eventOrigins parallel', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    const r = unwrap(await service.throwDart('m1', d(20, 3)));
+    expect(r.match.events).toHaveLength(1);
+    expect(r.eventOrigins).toEqual(['human']);
+    const saved = unwrap(await store.get('m1'));
+    expect(saved).toEqual(r);
+    expect(saved.updatedAt > saved.createdAt).toBe(true);
+  });
+
+  it('meldet Spielfehler als GAME', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN]);
+    const e = expectError(await service.enterVisitTotal('m1', 999, 3, 0));
+    expect(e.code).toBe('GAME');
+    expect(describeAppError(e)).toMatch(/Punkt|Summe|Aufnahme/);
+  });
+
+  it('meldet unbekanntes Match als STORAGE', async () => {
+    const { service } = setup();
+    const e = expectError(await service.throwDart('fehlt', MISS));
+    expect(e).toMatchObject({ code: 'STORAGE', error: { code: 'NOT_FOUND' } });
+  });
+
+  it('Speicherfehler: STORAGE mit deutscher Meldung, Repo unverändert', async () => {
+    let failing = false;
+    const { service, store } = setup((r) => ({
+      ...r,
+      save: (m) =>
+        failing
+          ? Promise.resolve(
+              err<StorageError>({
+                code: 'QUOTA_EXCEEDED',
+                message: 'Speicher voll',
+              }),
+            )
+          : r.save(m),
+    }));
+    await startMatch(service, [HUMAN]);
+    failing = true;
+    const e = expectError(await service.throwDart('m1', d(20, 1)));
+    expect(e.code).toBe('STORAGE');
+    expect(describeAppError(e)).toContain('Speicher voll');
+    expect(unwrap(await store.get('m1')).match.events).toEqual([]);
+  });
+
+  it('verarbeitet zwei ungewartete Aufrufe der Reihe nach', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN]);
+    const [a, b] = await Promise.all([service.throwDart('m1', d(20, 1)), service.throwDart('m1', d(5, 1))]);
+    expect(a.ok && b.ok).toBe(true);
+    const saved = unwrap(await store.get('m1'));
+    expect(saved.match.events).toEqual([
+      { type: 'dart', dart: d(20, 1) },
+      { type: 'dart', dart: d(5, 1) },
+    ]);
+    expect(saved.eventOrigins).toEqual(['human', 'human']);
+  });
+
+  it('die Warteschlange läuft nach einem Fehler weiter', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN]);
+    const [a, b] = await Promise.all([service.throwDart('fehlt', MISS), service.throwDart('m1', MISS)]);
+    expect(a.ok).toBe(false);
+    expect(b.ok).toBe(true);
+  });
+
+  it('setzt finishedAt beim Matchende', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN], {
+      ...CONFIG,
+      startScore: 301,
+      outMode: 'single',
+    });
+    const first = unwrap(await service.enterVisitTotal('m1', 180, 3, 0));
+    expect(first.finishedAt).toBeNull();
+    const last = unwrap(await service.enterVisitTotal('m1', 121, 3, 1));
+    expect(computeState(last.match).winner).toBe(0);
+    expect(last.finishedAt).toBe(last.updatedAt);
+    expect(unwrap(await store.get('m1')).finishedAt).not.toBeNull();
+  });
+});
+
+describe('enterVisitTotal', () => {
+  it('speichert die Summe als menschliches Ereignis', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    const r = unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    expect(r.match.events).toEqual([{ type: 'visitTotal', total: 60, dartsThrown: 3, dartsAtDouble: 0 }]);
+    expect(r.eventOrigins).toEqual(['human']);
+  });
+});
+
+describe('playBotVisit', () => {
+  it('lehnt ab, wenn ein Mensch am Zug ist', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    expect(expectError(await service.playBotVisit('m1'))).toEqual({
+      code: 'NOT_BOT_TURN',
+    });
+  });
+
+  it('lehnt ab, wenn das Match beendet ist', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT], {
+      ...CONFIG,
+      startScore: 301,
+      outMode: 'single',
+    });
+    unwrap(await service.enterVisitTotal('m1', 180, 3, 0));
+    unwrap(await service.playBotVisit('m1'));
+    unwrap(await service.enterVisitTotal('m1', 121, 3, 1));
+    expect(expectError(await service.playBotVisit('m1'))).toEqual({
+      code: 'NOT_BOT_TURN',
+    });
+  });
+
+  it('wirft eine ganze Aufnahme, speichert einmal, Ursprung bot', async () => {
+    let saves = 0;
+    const { service, store } = setup((r) => ({
+      ...r,
+      save: (m) => {
+        saves++;
+        return r.save(m);
+      },
+    }));
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    const before = saves;
+    const r = unwrap(await service.playBotVisit('m1'));
+    expect(saves).toBe(before + 1);
+    expect(r.match.events.length).toBeGreaterThanOrEqual(2);
+    expect(r.match.events.length).toBeLessThanOrEqual(4);
+    expect(r.eventOrigins.slice(1).every((o) => o === 'bot')).toBe(true);
+    expect(r.eventOrigins).toHaveLength(r.match.events.length);
+    expect(computeState(r.match).currentPlayer).toBe(0);
+    expect(unwrap(await store.get('m1'))).toEqual(r);
+  });
+
+  it('Speicherfehler lässt das Repo unverändert', async () => {
+    let failing = false;
+    const { service, store } = setup((r) => ({
+      ...r,
+      save: (m) => (failing ? Promise.resolve(err<StorageError>({ code: 'UNKNOWN', message: 'kaputt' })) : r.save(m)),
+    }));
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    failing = true;
+    expect(expectError(await service.playBotVisit('m1')).code).toBe('STORAGE');
+    expect(unwrap(await store.get('m1')).match.events).toHaveLength(1);
+  });
+
+  it('beendet die Aufnahme auch bei einem Solo-Bot nach höchstens 3 Darts', async () => {
+    const { service } = setup();
+    await startMatch(service, [BOT]);
+    const r = unwrap(await service.playBotVisit('m1'));
+    expect(r.match.events.length).toBeLessThanOrEqual(3);
+    expect(r.eventOrigins.every((o) => o === 'bot')).toBe(true);
+  });
+
+  it('beendet die Aufnahme beim Matchende, setzt finishedAt', async () => {
+    const { service } = setup();
+    await startMatch(service, [BOT], {
+      ...CONFIG,
+      startScore: 301,
+      outMode: 'single',
+    });
+    let r = unwrap(await service.playBotVisit('m1'));
+    for (let i = 0; i < 200 && r.finishedAt === null; i++) {
+      r = unwrap(await service.playBotVisit('m1'));
+    }
+    expect(r.finishedAt).not.toBeNull();
+    expect(computeState(r.match).winner).toBe(0);
+  });
+});
+
+describe('undo', () => {
+  it('entfernt Bot-Darts und den letzten menschlichen Dart', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.throwDart('m1', d(20, 1)));
+    unwrap(await service.throwDart('m1', d(20, 1)));
+    unwrap(await service.throwDart('m1', d(20, 1)));
+    unwrap(await service.playBotVisit('m1'));
+    const r = unwrap(await service.undo('m1'));
+    expect(r.match.events).toHaveLength(2);
+    expect(r.eventOrigins).toEqual(['human', 'human']);
+    expect(unwrap(await store.get('m1'))).toEqual(r);
+  });
+
+  it('ohne menschliche Ereignisse bleibt das Match unverändert', async () => {
+    const { service } = setup();
+    const m = await startMatch(service, [HUMAN]);
+    expect(unwrap(await service.undo('m1'))).toEqual(m);
+  });
+
+  it('öffnet ein beendetes Match wieder (finishedAt null)', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN], {
+      ...CONFIG,
+      startScore: 301,
+      outMode: 'single',
+    });
+    unwrap(await service.enterVisitTotal('m1', 180, 3, 0));
+    unwrap(await service.enterVisitTotal('m1', 121, 3, 1));
+    const r = unwrap(await service.undo('m1'));
+    expect(r.finishedAt).toBeNull();
+    expect(unwrap(await store.get('m1')).finishedAt).toBeNull();
+  });
+
+  it('Speicherfehler lässt das Repo unverändert', async () => {
+    let failing = false;
+    const { service, store } = setup((r) => ({
+      ...r,
+      save: (m) => (failing ? Promise.resolve(err<StorageError>({ code: 'UNKNOWN', message: 'kaputt' })) : r.save(m)),
+    }));
+    await startMatch(service, [HUMAN]);
+    unwrap(await service.throwDart('m1', d(20, 1)));
+    failing = true;
+    expect(expectError(await service.undo('m1')).code).toBe('STORAGE');
+    expect(unwrap(await store.get('m1')).match.events).toHaveLength(1);
+  });
+
+  it('meldet unbekanntes Match', async () => {
+    const { service } = setup();
+    expect(expectError(await service.undo('fehlt')).code).toBe('STORAGE');
+  });
+});
+
+describe('resume', () => {
+  it('liefert null ohne unfertiges Match', async () => {
+    const { service } = setup();
+    expect(unwrap(await service.resume())).toBeNull();
+  });
+
+  it('liefert ein unfertiges Match mit halber Aufnahme', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.throwDart('m1', d(20, 3)));
+    const r = unwrap(await service.resume());
+    expect(r?.id).toBe('m1');
+    expect(r === null ? [] : computeState(r.match).currentVisitDarts).toEqual([d(20, 3)]);
+  });
+
+  it('reicht Speicherfehler als STORAGE durch', async () => {
+    const { service } = setup((r) => ({
+      ...r,
+      findUnfinished: () => Promise.resolve(err<StorageError>({ code: 'STORAGE_UNAVAILABLE', message: 'weg' })),
+    }));
+    expect(expectError(await service.resume())).toMatchObject({
+      code: 'STORAGE',
+    });
+  });
+});
+
+describe('describeAppError', () => {
+  const storage: StorageError = { code: 'UNKNOWN', message: 'Details' };
+  it.each<AppError>([
+    { code: 'GAME', error: { code: 'MATCH_OVER' } },
+    { code: 'GAME', error: { code: 'VISIT_IN_PROGRESS' } },
+    { code: 'GAME', error: { code: 'TOTAL_OUT_OF_RANGE', total: 200 } },
+    { code: 'GAME', error: { code: 'TOTAL_IMPOSSIBLE', total: 179 } },
+    { code: 'GAME', error: { code: 'CHECKOUT_IMPOSSIBLE', remaining: 169 } },
+    { code: 'GAME', error: { code: 'INVALID_DART_COUNTS' } },
+    { code: 'STORAGE', error: storage },
+    { code: 'NOT_BOT_TURN' },
+    { code: 'INVALID_SETUP', reason: 'Grund' },
+  ])('beschreibt %j auf Deutsch', (e) => {
+    const text = describeAppError(e);
+    expect(text.length).toBeGreaterThan(10);
+    expect(text).not.toMatch(/[A-Z_]{6,}/);
+  });
+
+  it('nennt Details bei Speicher- und Setup-Fehlern', () => {
+    expect(describeAppError({ code: 'STORAGE', error: storage })).toContain('Details');
+    expect(describeAppError({ code: 'INVALID_SETUP', reason: 'Grund' })).toContain('Grund');
+  });
+});

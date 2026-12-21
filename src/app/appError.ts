@@ -1,0 +1,39 @@
+import type { X01Error } from '../core/x01/match';
+import type { StorageError } from './ports';
+
+export type AppError =
+  | { code: 'GAME'; error: X01Error }
+  | { code: 'STORAGE'; error: StorageError }
+  | { code: 'NOT_BOT_TURN' }
+  | { code: 'INVALID_SETUP'; reason: string };
+
+function describeGameError(e: X01Error): string {
+  switch (e.code) {
+    case 'MATCH_OVER':
+      return 'Das Spiel ist bereits beendet.';
+    case 'VISIT_IN_PROGRESS':
+      return 'Die Aufnahme läuft noch. Bitte erst die Darts dieser Aufnahme beenden.';
+    case 'TOTAL_OUT_OF_RANGE':
+      return `Die Summe ${String(e.total)} ist ungültig. Eine Aufnahme hat 0 bis 180 Punkte.`;
+    case 'TOTAL_IMPOSSIBLE':
+      return `Die Summe ${String(e.total)} ist mit drei Darts nicht möglich.`;
+    case 'CHECKOUT_IMPOSSIBLE':
+      return `Mit ${String(e.remaining)} Rest ist in dieser Aufnahme kein Checkout möglich.`;
+    case 'INVALID_DART_COUNTS':
+      return 'Die Angaben zu geworfenen Darts und Darts auf das Doppel passen nicht zusammen.';
+  }
+}
+
+/** Verständliche deutsche Meldung für die UI. */
+export function describeAppError(e: AppError): string {
+  switch (e.code) {
+    case 'GAME':
+      return describeGameError(e.error);
+    case 'STORAGE':
+      return `Speichern oder Laden ist fehlgeschlagen: ${e.error.message} Es wurde nichts verändert.`;
+    case 'NOT_BOT_TURN':
+      return 'Der Bot ist gerade nicht am Zug.';
+    case 'INVALID_SETUP':
+      return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
+  }
+}
