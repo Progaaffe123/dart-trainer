@@ -33,6 +33,11 @@ export interface MatchView {
   /** Vorschlag für den aktiven Spieler; `null`, wenn keiner möglich ist. */
   checkout: string[] | null;
   isBotTurn: boolean;
+  /**
+   * Kann der aktive Spieler mit dem Rest zu Beginn seiner Aufnahme in dieser Aufnahme beenden
+   * (Out-Modus und Double-In berücksichtigt)? `false`, wenn das Spiel vorbei ist.
+   */
+  canFinish: boolean;
   winnerIndex: number | null;
   lastVisit: LastVisitView | null;
   configSummary: string;
@@ -66,6 +71,18 @@ function participantName(p: Participant, players: readonly Player[]): string {
   return players.find((x) => x.id === p.playerId)?.name ?? UNKNOWN_PLAYER_NAME;
 }
 
+/** Kann der aktive Spieler vom Stand zu Beginn seiner laufenden Aufnahme aus beenden? */
+function canFinishFromVisitStart(stored: StoredMatch, current: number, dartsInVisit: number): boolean {
+  const { match } = stored;
+  const start = computeState(
+    dartsInVisit === 0 ? match : { ...match, events: match.events.slice(0, match.events.length - dartsInVisit) },
+  );
+  return (
+    start.hasDoubledIn[current] === true &&
+    suggestCheckout(start.remaining[current] ?? 0, DARTS_PER_VISIT, match.config.outMode) !== null
+  );
+}
+
 /** Bereitet ein gespeichertes Spiel für die Anzeige auf (rein, ohne Seiteneffekte). */
 export function buildMatchView(stored: StoredMatch, players: Player[]): MatchView {
   const { config } = stored.match;
@@ -77,6 +94,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
   const doubledIn = state.hasDoubledIn[current] === true;
   const suggestion =
     over || !doubledIn ? null : suggestCheckout(state.remaining[current] ?? 0, dartsLeft, config.outMode);
+  const canFinish = !over && canFinishFromVisitStart(stored, current, state.currentVisitDarts.length);
   const last = state.visits[state.visits.length - 1];
 
   return {
@@ -92,6 +110,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
     currentVisit: state.currentVisitDarts.map(dartLabel),
     dartsLeft,
     checkout: suggestion === null ? null : suggestion.map(dartLabel),
+    canFinish,
     isBotTurn: !over && stored.participants[current]?.kind === 'bot',
     winnerIndex: state.winner,
     lastVisit:

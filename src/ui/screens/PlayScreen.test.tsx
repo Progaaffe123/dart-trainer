@@ -134,6 +134,22 @@ describe('PlayScreen Summeneingabe', () => {
     expect(screen.queryByText('Darts aufs Doppel')).not.toBeInTheDocument();
   });
 
+  it('fragt ohne mögliches Finish nicht nach Darts, sondern zeigt den Kernfehler', async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    await enter(user, '180');
+    await user.click(key('OK'));
+    await enter(user, '152');
+    await user.click(key('OK'));
+    expect(remaining()).toHaveTextContent('169');
+    await enter(user, '169');
+    await user.click(key('OK'));
+    expect(screen.queryByRole('group', { name: 'Darts gesamt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '0' })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Die Summe 169 ist mit drei Darts nicht möglich.');
+    expect(remaining()).toHaveTextContent('169');
+  });
+
   it('lehnt Summen über 180 sofort ab', async () => {
     const { user } = await setup();
     await user.click(screen.getByRole('switch', { name: 'Summe' }));
@@ -194,7 +210,7 @@ describe('PlayScreen Zusammenfassung', () => {
     expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByRole('row', { name: /3-Dart-Ø/ })).toHaveTextContent('150.5');
-    for (const label of ['3-Dart-Ø', 'First-9-Ø', 'Checkout-Quote', 'Höchstes Finish', 'Bestes Leg (Darts)', '60+', '100+', '140+', '180', 'Legs']) {
+    for (const label of ['3-Dart-Ø', 'First-9-Ø', 'Checkout-Quote', 'Höchstes Finish', 'Bestes Leg (Darts)', '60–99', '100–139', '140–179', '180', 'Legs']) {
       expect(within(table).getByRole('rowheader', { name: label })).toBeInTheDocument();
     }
     await user.click(key('Neues Spiel'));
@@ -249,6 +265,65 @@ describe('PlayScreen Fehler', () => {
   });
 });
 
+describe('PlayScreen Ladefehler und Ausnahmen', () => {
+  function renderBroken(configure: (m: MatchService, p: PlayerService) => void) {
+    const store = createInMemoryStore();
+    const clock = () => new Date();
+    const matchService = new MatchService(store.matches, seededRng(1), clock, () => 'x');
+    const playerService = new PlayerService(store.players, clock, () => 'y');
+    configure(matchService, playerService);
+    const onHome = vi.fn();
+    render(
+      <ServicesProvider services={{ matchService, playerService }}>
+        <PlayScreen matchId="fehlt" onNewGame={vi.fn()} onHome={onHome} />
+      </ServicesProvider>,
+    );
+    return { onHome, matchService, playerService };
+  }
+
+  it('behält Startseite und Erneut versuchen, auch nachdem die Meldung geschlossen wurde', async () => {
+    const { onHome } = renderBroken(() => undefined);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: 'Meldung schließen' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('Spiel wird geladen …')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Startseite' }));
+    expect(onHome).toHaveBeenCalledOnce();
+  });
+
+  it('lädt bei Erneut versuchen noch einmal', async () => {
+    const { matchService } = renderBroken(() => undefined);
+    const spy = vi.spyOn(matchService, 'load');
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: 'Erneut versuchen' }));
+    expect(spy).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('alert')).toHaveTextContent('nicht gefunden');
+  });
+
+  it('zeigt beide Meldungen, wenn Spiel und Spielerliste nicht laden', async () => {
+    renderBroken((_m, p) => {
+      vi.spyOn(p, 'list').mockResolvedValue(
+        err({ code: 'STORAGE', error: { code: 'UNKNOWN', message: 'Liste kaputt.' } }),
+      );
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('nicht gefunden');
+    expect(alert).toHaveTextContent('Liste kaputt.');
+  });
+
+  it('meldet unerwartete Ausnahmen und gibt die Eingabe wieder frei', async () => {
+    const { user, matchService } = await setup();
+    vi.spyOn(matchService, 'throwDart').mockRejectedValueOnce(new Error('boom'));
+    await user.click(key('20'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Unerwarteter Fehler: boom');
+    expect(key('20')).toBeEnabled();
+    await user.click(key('Meldung schließen'));
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent('481');
+  });
+});
+
 const advance = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -288,6 +363,26 @@ describe('PlayScreen Bot', () => {
     expect(spy).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
+  });
+
+  it('spielt nach Bot-Speicherfehler und Undo weiter, sobald der Bot wieder dran ist', async () => {
+    const { user, control, matchService } = await setup({ withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(matchService, 'playBotVisit');
+    await humanVisit(user);
+    control.failSave = true;
+    await advance(700);
+    expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
+    control.failSave = false;
+    await user.click(key('Rückgängig'));
+    await advance(0);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(key('20'));
+    await advance(0);
+    expect(remaining()).toHaveTextContent('441');
+    await advance(700);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
+    expect(key('20')).toBeEnabled();
   });
 
   it('bricht den Bot-Zug bei Undo ab', async () => {

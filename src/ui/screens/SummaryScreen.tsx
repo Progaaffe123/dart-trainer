@@ -26,9 +26,9 @@ const ROWS: { label: string; value: (s: PlayerMatchStats) => string }[] = [
   { label: 'Checkout-Quote', value: checkoutText },
   { label: 'Höchstes Finish', value: (s) => orNone(s.highestFinish) },
   { label: 'Bestes Leg (Darts)', value: (s) => orNone(s.bestLegDarts) },
-  { label: '60+', value: (s) => String(s.count60plus) },
-  { label: '100+', value: (s) => String(s.count100plus) },
-  { label: '140+', value: (s) => String(s.count140plus) },
+  { label: '60–99', value: (s) => String(s.count60plus) },
+  { label: '100–139', value: (s) => String(s.count100plus) },
+  { label: '140–179', value: (s) => String(s.count140plus) },
   { label: '180', value: (s) => String(s.count180) },
   { label: 'Legs', value: (s) => String(s.legsWon) },
 ];

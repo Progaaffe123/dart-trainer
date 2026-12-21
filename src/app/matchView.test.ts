@@ -184,6 +184,54 @@ describe('buildMatchView', () => {
     });
   });
 
+  describe('canFinish', () => {
+    const t20x3 = [d(20, 3), d(20, 3), d(20, 3)];
+
+    it('ist true, wenn der Rest zu Beginn der Aufnahme mit drei Darts beendbar ist', async () => {
+      const { stored } = await build([HUMAN], [...t20x3, ...t20x3]);
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(true);
+    });
+
+    it('ist false bei Rest 501 und bei nicht beendbarem Rest', async () => {
+      const fresh = await build([HUMAN]);
+      expect(buildMatchView(fresh.stored, PLAYERS).canFinish).toBe(false);
+      const { stored } = await build([HUMAN], [...t20x3, d(20, 3), d(20, 3), d(16, 2)]);
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(false);
+    });
+
+    it('bezieht sich auf den Rest zu Beginn der laufenden Aufnahme', async () => {
+      // 141 vor der Aufnahme; nach T20 wären es 81 (immer noch beendbar), nach MISS bleibt 141.
+      const { stored } = await build([HUMAN], [...t20x3, ...t20x3, d(20, 3)]);
+      expect(buildMatchView(stored, PLAYERS).participants[0]?.remaining).toBe(81);
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(true);
+      // 169 zu Beginn nicht beendbar, auch wenn nach einem Dart (T20 -> 109) beendbar
+      const mid = await build([HUMAN], [...t20x3, d(20, 3), d(20, 3), d(16, 2), d(20, 3)]);
+      expect(buildMatchView(mid.stored, PLAYERS).participants[0]?.remaining).toBe(109);
+      expect(buildMatchView(mid.stored, PLAYERS).canFinish).toBe(false);
+    });
+
+    it('ist false mit Double-In und frischem Spiel', async () => {
+      const { stored } = await build([HUMAN], [], { ...CONFIG, inMode: 'double' });
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(false);
+    });
+
+    it('berücksichtigt den Out-Modus', async () => {
+      // Rest 159 ist mit Double-Out nicht, mit Single-Out aber beendbar
+      const darts = [...t20x3, d(20, 3), d(20, 3), d(14, 3)];
+      const { stored } = await build([HUMAN], darts);
+      expect(buildMatchView(stored, PLAYERS).participants[0]?.remaining).toBe(159);
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(false);
+      const single = await build([HUMAN], darts, { ...CONFIG, outMode: 'single' });
+      expect(buildMatchView(single.stored, PLAYERS).canFinish).toBe(true);
+    });
+
+    it('ist false, wenn das Spiel vorbei ist', async () => {
+      const config: X01Config = { ...CONFIG, startScore: 301, outMode: 'single' };
+      const { stored } = await build([HUMAN], [...t20x3, d(20, 3), d(19, 3), d(4, 1)], config);
+      expect(buildMatchView(stored, PLAYERS).canFinish).toBe(false);
+    });
+  });
+
   it('zeigt Sets nur bei Satzspiel', async () => {
     const single = await build([HUMAN]);
     expect(buildMatchView(single.stored, PLAYERS).showSets).toBe(false);

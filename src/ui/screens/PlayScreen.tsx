@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeAppError, type AppError } from '../../app/appError';
 import { buildMatchView, type MatchView } from '../../app/matchView';
 import type { Player, StoredMatch } from '../../app/ports';
-import { suggestCheckout } from '../../core/checkout';
 import { dartLabel, type Dart } from '../../core/dart';
 import type { Result } from '../../core/result';
 import { DartPad } from '../components/DartPad';
@@ -47,6 +46,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [stored, setStored] = useState<StoredMatch | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [botStalled, setBotStalled] = useState(false);
   const [totalMode, setTotalMode] = useState(false);
@@ -58,15 +59,18 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     let active = true;
     void Promise.all([matchService.load(matchId), playerService.list()]).then(([match, list]) => {
       if (!active) return;
+      const messages: string[] = [];
       if (match.ok) setStored(match.value);
-      else setError(describeAppError(match.error));
+      else messages.push(describeAppError(match.error));
       if (list.ok) setPlayers(list.value);
-      else setError(describeAppError(list.error));
+      else messages.push(describeAppError(list.error));
+      setLoadFailed(messages.length > 0);
+      setError(messages.length > 0 ? messages.join(' ') : null);
     });
     return () => {
       active = false;
     };
-  }, [matchService, playerService, matchId]);
+  }, [matchService, playerService, matchId, loadAttempt]);
 
   const view = useMemo(() => (stored === null ? null : buildMatchView(stored, players)), [stored, players]);
 
@@ -76,9 +80,17 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    const result = await op();
-    busyRef.current = false;
-    setBusy(false);
+    setBotStalled(false);
+    let result: Awaited<Op>;
+    try {
+      result = await op();
+    } catch (e) {
+      setError(`Unerwarteter Fehler: ${e instanceof Error ? e.message : String(e)} Es wurde nichts verändert.`);
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
     if (result.ok) {
       setStored(result.value);
       return true;
@@ -102,20 +114,33 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   if (view === null) {
     return (
       <main className="screen">
-        {error === null ? (
-          <p className="hint">Spiel wird geladen …</p>
-        ) : (
-          <>
-            <ErrorBanner
-              message={error}
-              onDismiss={() => {
+        {error !== null && (
+          <ErrorBanner
+            message={error}
+            onDismiss={() => {
+              setError(null);
+            }}
+          />
+        )}
+        {loadFailed ? (
+          <div className="stack">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setLoadFailed(false);
                 setError(null);
+                setLoadAttempt((n) => n + 1);
               }}
-            />
+            >
+              Erneut versuchen
+            </button>
             <button type="button" className="btn" onClick={onHome}>
               Startseite
             </button>
-          </>
+          </div>
+        ) : (
+          <p className="hint">Spiel wird geladen …</p>
         )}
       </main>
     );
@@ -148,7 +173,6 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const inputDisabled = busy || view.isBotTurn;
   const current = view.participants[view.currentPlayer];
   const botName = current?.name ?? '';
-  const config = stored?.match.config;
   const lastText = lastVisitText(view);
 
   const throwDart = (dart: Dart) => {
@@ -167,13 +191,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
 
   const submitTotal = (total: number) => {
     const rest = current?.remaining ?? 0;
-    if (total === rest) {
-      setPending({ total, isCheckout: true });
-      return;
-    }
-    const canFinish = config !== undefined && suggestCheckout(rest, 3, config.outMode) !== null;
-    if (canFinish && total < rest) {
-      setPending({ total, isCheckout: false });
+    if (view.canFinish && total <= rest) {
+      setPending({ total, isCheckout: total === rest });
       return;
     }
     void sendTotal(total, { dartsThrown: 3, dartsAtDouble: 0 });
