@@ -485,3 +485,117 @@ input[type='text'] {
     font-size: 3.4rem;
   }
 }
+
+/* Tablet: große Eingabefelder. Die Mindesthöhe hält Handys im Querformat außen vor. */
+@media (min-width: 768px) and (min-height: 600px) {
+  .play {
+    --key-h: 88px;
+  }
+
+  .key {
+    font-size: 2rem;
+  }
+
+  .play__visit {
+    font-size: 1.3rem;
+  }
+
+  .play__slot {
+    min-width: 6ch;
+  }
+
+  .play__info {
+    font-size: 1.3rem;
+  }
+
+  .play .hint {
+    font-size: 1.1rem;
+  }
+
+  .scoreboard__row {
+    padding: 10px 18px;
+  }
+
+  .scoreboard__name {
+    font-size: 1.6rem;
+  }
+
+  .scoreboard__turn,
+  .scoreboard__meta {
+    font-size: 1.15rem;
+  }
+
+  .scoreboard__remaining {
+    font-size: 3rem;
+  }
+
+  .scoreboard__row--active .scoreboard__remaining {
+    font-size: 4.5rem;
+  }
+
+  .totalpad__display {
+    font-size: 3rem;
+  }
+
+  .countprompt {
+    font-size: 1.3rem;
+  }
+
+  .countprompt .chip span {
+    min-width: var(--key-h);
+    min-height: var(--key-h);
+    justify-content: center;
+    font-size: 2rem;
+  }
+
+  .countprompt .btn {
+    min-height: var(--key-h);
+  }
+}
+
+/* Tablet hoch: Eingabe nimmt die unteren 55 % des Bildschirms ein. */
+@media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
+  .play__pad {
+    min-height: 55dvh;
+  }
+
+  /* Auch mit vier Spielern ohne Scrollen. */
+  .scoreboard__row {
+    padding-block: 6px;
+  }
+}
+
+/* Tablet quer: rechte Spalte ist die Eingabe über die volle Höhe, Zahlen in 5 Spalten. */
+@media (min-width: 768px) and (min-height: 600px) and (orientation: landscape) {
+  .play {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: stretch;
+    gap: 24px;
+  }
+
+  .play__pad,
+  .dartpad,
+  .dartpad__numbers,
+  .totalpad__keys {
+    gap: 8px;
+  }
+
+  .dartpad__numbers {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  /* 25 (Bull) bekommt die ganze letzte Zeile. */
+  .dartpad__numbers > .key:last-child {
+    grid-column: 1 / -1;
+  }
+
+  /* Schmale linke Spalte: Averages in voller Breite unter Name und Rest. */
+  .scoreboard__remaining {
+    grid-row: span 1;
+  }
+
+  .scoreboard__meta {
+    grid-column: 1 / -1;
+  }
+}
