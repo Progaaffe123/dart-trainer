@@ -95,6 +95,20 @@ export default tseslint.config(
     },
   },
   {
+    // Speicher: implementiert die Ports; kein UI und kein React.
+    files: ['src/storage/**/*.{ts,tsx}'],
+    plugins: { layers },
+    rules: {
+      'layers/layer-imports': [
+        'error',
+        {
+          forbidPackages: ['react', 'react-dom'],
+          forbidDirs: ['src/ui'],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
   },
