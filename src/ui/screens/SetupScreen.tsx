@@ -260,7 +260,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
           </div>
         )}
 
-        <form className="row" onSubmit={(e) => void createPlayer(e)}>
+        <form className="row row--wrap" onSubmit={(e) => void createPlayer(e)}>
           <label className="field field--grow">
             <span>Neuer Spieler</span>
             <input

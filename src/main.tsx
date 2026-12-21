@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MatchService } from './app/matchService';
 import { PlayerService } from './app/playerService';
 import { seededRng } from './core/rng';
+import { requestPersistentStorage } from './storage/db';
 import { createDexieStore } from './storage/dexieRepositories';
 import { App } from './ui/App';
 import { ServicesProvider } from './ui/services';
@@ -20,6 +21,9 @@ const services = {
   matchService: new MatchService(store.matches, seededRng(randomSeed()), clock, idGen),
   playerService: new PlayerService(store.players, clock, idGen),
 };
+
+// Speicher vor automatischem Löschen schützen; blockiert das Rendern nicht, ein Nein ist in Ordnung.
+void requestPersistentStorage();
 
 const container = document.getElementById('root');
 if (container === null) {
