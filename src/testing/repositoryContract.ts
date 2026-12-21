@@ -104,7 +104,7 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         const g = await fx.matches.get('m1');
         expect(g.ok).toBe(false);
         if (!g.ok) expect(g.error.code).toBe('NOT_FOUND');
-        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: null });
+        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: { match: null, skipped: [] } });
       });
 
       it('save eines ungültigen Datensatzes lässt die vorherige gültige Version unverändert', async () => {
@@ -133,7 +133,7 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
       });
 
       it('findUnfinished ohne Spiele liefert null', async () => {
-        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: null });
+        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: { match: null, skipped: [] } });
       });
 
       it('findUnfinished liefert das zuletzt aktualisierte unfertige Spiel', async () => {
@@ -144,12 +144,13 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
           storedMatch('fertig', { updatedAt: '2026-12-21T13:00:00.000Z', finishedAt: '2026-12-21T13:00:00.000Z' }),
         );
         const r = await fx.matches.findUnfinished();
-        expect(r.ok && r.value?.id).toBe('neu');
+        expect(r.ok && r.value.match?.id).toBe('neu');
+        expect(r.ok && r.value.skipped).toEqual([]);
       });
 
       it('findUnfinished liefert null, wenn alle Spiele beendet sind', async () => {
         await fx.matches.save(storedMatch('fertig', { finishedAt: '2026-12-21T13:00:00.000Z' }));
-        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: null });
+        expect(await fx.matches.findUnfinished()).toEqual({ ok: true, value: { match: null, skipped: [] } });
       });
 
       it('listFinished liefert nur beendete Spiele, zuletzt beendetes zuerst', async () => {
@@ -158,11 +159,12 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         await fx.matches.save(storedMatch('f2', { finishedAt: '2026-12-21T12:30:00.000Z' }));
         await fx.matches.save(storedMatch('f3', { finishedAt: '2026-12-21T11:30:00.000Z' }));
         const r = await fx.matches.listFinished();
-        expect(r.ok && r.value.map((m) => m.id)).toEqual(['f2', 'f3', 'f1']);
+        expect(r.ok && r.value.matches.map((m) => m.id)).toEqual(['f2', 'f3', 'f1']);
+        expect(r.ok && r.value.skipped).toEqual([]);
       });
 
       it('listFinished ohne Spiele liefert eine leere Liste', async () => {
-        expect(await fx.matches.listFinished()).toEqual({ ok: true, value: [] });
+        expect(await fx.matches.listFinished()).toEqual({ ok: true, value: { matches: [], skipped: [] } });
       });
     });
   });

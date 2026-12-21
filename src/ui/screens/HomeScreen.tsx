@@ -13,13 +13,15 @@ export function HomeScreen({ onNewGame, onPlayers, onResume }: HomeScreenProps) 
   const { matchService } = useServices();
   const [unfinishedId, setUnfinishedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [skippedCount, setSkippedCount] = useState(0);
 
   useEffect(() => {
     let active = true;
     void matchService.resume().then((result) => {
       if (!active) return;
       if (result.ok) {
-        setUnfinishedId(result.value?.id ?? null);
+        setUnfinishedId(result.value.match?.id ?? null);
+        setSkippedCount(result.value.skipped.length);
       } else {
         setError(describeAppError(result.error));
       }
@@ -39,6 +41,13 @@ export function HomeScreen({ onNewGame, onPlayers, onResume }: HomeScreenProps) 
             setError(null);
           }}
         />
+      )}
+      {skippedCount > 0 && (
+        <p className="hint" role="status">
+          {skippedCount === 1
+            ? '1 gespeichertes Spiel konnte nicht geladen werden.'
+            : `${String(skippedCount)} gespeicherte Spiele konnten nicht geladen werden.`}
+        </p>
       )}
       <div className="stack">
         {unfinishedId !== null && (

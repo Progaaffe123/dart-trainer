@@ -1,5 +1,5 @@
 import { validatePlayer, validateStoredMatch } from '../app/validateStoredMatch';
-import type { MatchRepository, Player, PlayerRepository, StorageError, StoredMatch } from '../app/ports';
+import type { MatchRepository, Player, PlayerRepository, SkippedRecord, StorageError, StoredMatch } from '../app/ports';
 import { err, ok, type Result } from '../core/result';
 import { DartDb, type DbOptions } from './db';
 import { toStorageError } from './errors';
@@ -27,14 +27,21 @@ async function guard<T>(op: () => Promise<Result<T, StorageError>>): Promise<Res
   }
 }
 
-function validateAll(rows: readonly unknown[]): Result<StoredMatch[], StorageError> {
-  const out: StoredMatch[] = [];
+function idOf(raw: unknown): string {
+  if (!hasKey(raw, 'id')) return '?';
+  return typeof raw.id === 'string' || typeof raw.id === 'number' ? String(raw.id) : '?';
+}
+
+/** Validiert alle Zeilen; unladbare werden übersprungen und gemeldet, nie fatal. */
+function validateEach(rows: readonly unknown[]): { matches: StoredMatch[]; skipped: SkippedRecord[] } {
+  const matches: StoredMatch[] = [];
+  const skipped: SkippedRecord[] = [];
   for (const row of rows) {
     const v = validateStoredMatch(row);
-    if (!v.ok) return v;
-    out.push(v.value);
+    if (v.ok) matches.push(v.value);
+    else skipped.push({ id: idOf(row), message: v.error.message });
   }
-  return ok(out);
+  return { matches, skipped };
 }
 
 function createPlayers(db: DartDb): PlayerRepository {
@@ -78,21 +85,19 @@ function createMatches(db: DartDb): MatchRepository {
     findUnfinished: () =>
       guard(async () => {
         const rows = (await db.matches.toArray()).filter((r) => typeof finishedAtOf(r) !== 'string');
-        const all = validateAll(rows);
-        if (!all.ok) return all;
-        const latest = all.value.reduce<StoredMatch | null>(
+        const { matches, skipped } = validateEach(rows);
+        const latest = matches.reduce<StoredMatch | null>(
           (best, m) => (best === null || m.updatedAt > best.updatedAt ? m : best),
           null,
         );
-        return ok(latest);
+        return ok({ match: latest, skipped });
       }),
     listFinished: () =>
       guard(async () => {
         const rows = (await db.matches.toArray()).filter((r) => finishedAtOf(r) !== null);
-        const all = validateAll(rows);
-        if (!all.ok) return all;
+        const { matches, skipped } = validateEach(rows);
         const byFinished = (m: StoredMatch): string => m.finishedAt ?? '';
-        return ok(all.value.sort((a, b) => byFinished(b).localeCompare(byFinished(a))));
+        return ok({ matches: matches.sort((a, b) => byFinished(b).localeCompare(byFinished(a))), skipped });
       }),
   };
 }

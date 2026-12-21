@@ -38,19 +38,38 @@ describe('Dexie-Repositories: Fehlerfälle', () => {
     expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
   });
 
-  it('findUnfinished meldet einen beschädigten unfertigen Datensatz, statt ihn zu verschweigen', async () => {
+  it('findUnfinished überspringt einen beschädigten Datensatz und meldet ihn, das gültige Spiel bleibt ladbar', async () => {
     const store = freshStore();
     await store.matches.save(storedMatch('ok'));
     await store.db.matches.put({ ...storedMatch('kaputt'), schemaVersion: 7 });
     const r = await store.matches.findUnfinished();
-    expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+    expect(r.ok && r.value.match?.id).toBe('ok');
+    expect(r.ok && r.value.skipped.map((s) => s.id)).toEqual(['kaputt']);
+    expect(r.ok && r.value.skipped[0]?.message.length).toBeGreaterThan(0);
   });
 
-  it('listFinished meldet beschädigte beendete Datensätze', async () => {
+  it('findUnfinished liefert match null und skipped, wenn nur beschädigte Datensätze da sind', async () => {
     const store = freshStore();
+    await store.db.matches.put({ ...storedMatch('kaputt'), schemaVersion: 7 });
+    const r = await store.matches.findUnfinished();
+    expect(r.ok && r.value.match).toBeNull();
+    expect(r.ok && r.value.skipped).toHaveLength(1);
+  });
+
+  it('listFinished überspringt beschädigte beendete Datensätze und meldet sie', async () => {
+    const store = freshStore();
+    await store.matches.save(storedMatch('ok', { finishedAt: '2026-12-21T11:00:00.000Z' }));
     await store.db.matches.put({ ...storedMatch('kaputt', { finishedAt: '2026-12-21T12:00:00.000Z' }), eventOrigins: [] });
     const r = await store.matches.listFinished();
-    expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+    expect(r.ok && r.value.matches.map((m) => m.id)).toEqual(['ok']);
+    expect(r.ok && r.value.skipped.map((s) => s.id)).toEqual(['kaputt']);
+  });
+
+  it('meldet einen Datensatz ohne gültige id mit Platzhalter-id', async () => {
+    const store = freshStore();
+    await store.db.matches.put({ id: 42, finishedAt: null });
+    const r = await store.matches.findUnfinished();
+    expect(r.ok && r.value.skipped.map((x) => x.id)).toEqual(['42']);
   });
 
   it('players.list meldet beschädigte Spieler', async () => {

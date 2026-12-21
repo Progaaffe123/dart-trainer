@@ -12,7 +12,7 @@ import {
   type X01Match,
 } from '../core/x01/match';
 import type { AppError } from './appError';
-import type { EventOrigin, MatchRepository, Participant, StoredMatch } from './ports';
+import type { EventOrigin, MatchRepository, Participant, SkippedRecord, StoredMatch } from './ports';
 
 export type { AppError } from './appError';
 export { describeAppError } from './appError';
@@ -151,7 +151,8 @@ export class MatchService {
     });
   }
 
-  resume(): AppResult<StoredMatch | null> {
+  /** Das zuletzt gespielte unfertige Spiel (oder `null`) und die Datensätze, die nicht geladen werden konnten. */
+  resume(): AppResult<{ match: StoredMatch | null; skipped: SkippedRecord[] }> {
     return this.enqueue(async () => {
       const r = await this.matches.findUnfinished();
       return r.ok ? r : err({ code: 'STORAGE', error: r.error });

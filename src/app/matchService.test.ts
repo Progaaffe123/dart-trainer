@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDart, MISS, type Dart } from '../core/dart';
-import { err, type Result } from '../core/result';
+import { err, ok, type Result } from '../core/result';
 import { seededRng } from '../core/rng';
 import { computeState, type X01Config } from '../core/x01/match';
 import { describeAppError, type AppError } from './appError';
@@ -88,7 +88,7 @@ describe('start', () => {
     const { service, store } = setup();
     const e = expectError(await service.start(CONFIG, participants));
     expect(e.code).toBe('INVALID_SETUP');
-    expect(unwrap(await store.findUnfinished())).toBeNull();
+    expect(unwrap(await store.findUnfinished()).match).toBeNull();
   });
 
   it.each([
@@ -357,7 +357,7 @@ describe('load', () => {
 describe('resume', () => {
   it('liefert null ohne unfertiges Match', async () => {
     const { service } = setup();
-    expect(unwrap(await service.resume())).toBeNull();
+    expect(unwrap(await service.resume())).toEqual({ match: null, skipped: [] });
   });
 
   it('liefert ein unfertiges Match mit halber Aufnahme', async () => {
@@ -365,8 +365,24 @@ describe('resume', () => {
     await startMatch(service, [HUMAN, BOT]);
     unwrap(await service.throwDart('m1', d(20, 3)));
     const r = unwrap(await service.resume());
-    expect(r?.id).toBe('m1');
-    expect(r === null ? [] : computeState(r.match).currentVisitDarts).toEqual([d(20, 3)]);
+    expect(r.match?.id).toBe('m1');
+    expect(r.match === null ? [] : computeState(r.match.match).currentVisitDarts).toEqual([d(20, 3)]);
+    expect(r.skipped).toEqual([]);
+  });
+
+  it('reicht übersprungene Datensätze durch und liefert trotzdem das gültige Spiel', async () => {
+    const skipped = [{ id: 'kaputt', message: 'Datensatz beschädigt.' }];
+    const { service } = setup((r) => ({
+      ...r,
+      findUnfinished: async () => {
+        const real = await r.findUnfinished();
+        return real.ok ? ok({ ...real.value, skipped }) : real;
+      },
+    }));
+    await startMatch(service, [HUMAN, BOT]);
+    const r = unwrap(await service.resume());
+    expect(r.match?.id).toBe('m1');
+    expect(r.skipped).toEqual(skipped);
   });
 
   it('reicht Speicherfehler als STORAGE durch', async () => {

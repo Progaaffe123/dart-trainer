@@ -1,5 +1,5 @@
 import { err, ok, type Result } from '../core/result';
-import type { MatchRepository, PlayerRepository, StorageError, StoredMatch, Player } from './ports';
+import type { MatchRepository, PlayerRepository, SkippedRecord, StorageError, StoredMatch, Player } from './ports';
 import { validateStoredMatch } from './validateStoredMatch';
 
 export interface InMemoryStore {
@@ -21,14 +21,16 @@ export function createInMemoryStore(): InMemoryStore {
       });
     }
   };
-  const allMatches = (): Result<StoredMatch[], StorageError> => {
-    const out: StoredMatch[] = [];
+  /** Kopien aller Spiele; nicht kopierbare werden übersprungen und gemeldet. */
+  const allMatches = (): { matches: StoredMatch[]; skipped: SkippedRecord[] } => {
+    const copies: StoredMatch[] = [];
+    const skipped: SkippedRecord[] = [];
     for (const m of matches.values()) {
       const c = clone(m);
-      if (!c.ok) return c;
-      out.push(c.value);
+      if (c.ok) copies.push(c.value);
+      else skipped.push({ id: m.id, message: c.error.message });
     }
-    return ok(out);
+    return { matches: copies, skipped };
   };
 
   return {
@@ -59,21 +61,20 @@ export function createInMemoryStore(): InMemoryStore {
       },
       findUnfinished: () => {
         const all = allMatches();
-        if (!all.ok) return Promise.resolve(all);
-        const latest = all.value
+        const latest = all.matches
           .filter((m) => m.finishedAt === null)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-        return Promise.resolve(ok(latest ?? null));
+        return Promise.resolve(ok({ match: latest ?? null, skipped: all.skipped }));
       },
       listFinished: () => {
         const all = allMatches();
-        if (!all.ok) return Promise.resolve(all);
         return Promise.resolve(
-          ok(
-            all.value
+          ok({
+            matches: all.matches
               .filter((m) => m.finishedAt !== null)
               .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')),
-          ),
+            skipped: all.skipped,
+          }),
         );
       },
     },

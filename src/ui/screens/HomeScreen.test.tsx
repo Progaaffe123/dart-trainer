@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
-import { err } from '../../core/result';
+import { err, ok } from '../../core/result';
 import { renderWithServices } from '../testUtils';
 import { HomeScreen } from './HomeScreen';
 
@@ -54,5 +54,29 @@ describe('HomeScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Spieler' }));
     expect(onNewGame).toHaveBeenCalledOnce();
     expect(onPlayers).toHaveBeenCalledOnce();
+  });
+
+  it.each<[number, string]>([
+    [1, '1 gespeichertes Spiel konnte nicht geladen werden.'],
+    [2, '2 gespeicherte Spiele konnten nicht geladen werden.'],
+  ])('zeigt bei %s übersprungenen Datensätzen einen Hinweis, Fortsetzen funktioniert weiter', async (n, text) => {
+    const store = createInMemoryStore();
+    const first = renderWithServices(<div />, store);
+    const started = await first.matchService.start(
+      { startScore: 501, inMode: 'straight', outMode: 'double', legsToWinSet: 1, setsToWinMatch: 1 },
+      [{ kind: 'bot', name: 'Bot', skill: { targetAverage: 50 } }],
+    );
+    first.unmount();
+    const real = store.matches.findUnfinished.bind(store.matches);
+    store.matches.findUnfinished = async () => {
+      const r = await real();
+      const skipped = Array.from({ length: n }, (_, i) => ({ id: `kaputt-${String(i)}`, message: 'Datensatz beschädigt.' }));
+      return r.ok ? ok({ ...r.value, skipped }) : r;
+    };
+    const { user, onResume } = renderHome(store);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fortsetzen' }));
+    expect(onResume).toHaveBeenCalledWith(started.ok ? started.value.id : '');
   });
 });

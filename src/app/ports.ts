@@ -30,6 +30,12 @@ export interface StorageError {
   message: string;
 }
 
+/** Ein Datensatz, der beim Auflisten nicht geladen werden konnte; er blockiert die Liste nicht. */
+export interface SkippedRecord {
+  id: string;
+  message: string;
+}
+
 export interface PlayerRepository {
   list(): Promise<Result<Player[], StorageError>>;
   save(p: Player): Promise<Result<void, StorageError>>;
@@ -38,8 +44,8 @@ export interface PlayerRepository {
 export interface MatchRepository {
   save(m: StoredMatch): Promise<Result<void, StorageError>>;
   get(id: string): Promise<Result<StoredMatch, StorageError>>;
-  /** Das zuletzt aktualisierte unfertige Spiel, sonst `null`. */
-  findUnfinished(): Promise<Result<StoredMatch | null, StorageError>>;
-  /** Beendete Spiele, zuletzt beendetes zuerst. */
-  listFinished(): Promise<Result<StoredMatch[], StorageError>>;
+  /** Das zuletzt aktualisierte ladbare unfertige Spiel, sonst `null`; unladbare Datensätze stehen in `skipped`. */
+  findUnfinished(): Promise<Result<{ match: StoredMatch | null; skipped: SkippedRecord[] }, StorageError>>;
+  /** Ladbare beendete Spiele, zuletzt beendetes zuerst; unladbare Datensätze stehen in `skipped`. */
+  listFinished(): Promise<Result<{ matches: StoredMatch[]; skipped: SkippedRecord[] }, StorageError>>;
 }
