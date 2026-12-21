@@ -61,6 +61,7 @@ describe('computeMatchStats', () => {
       pointsScored: 501,
       threeDartAverage: 167,
       first9Average: 167,
+      scoringAverage: 167,
       checkoutAttempts: 1,
       checkoutHits: 1,
       checkoutRate: 1,
@@ -109,6 +110,7 @@ describe('computeMatchStats', () => {
         pointsScored: 0,
         threeDartAverage: 0,
         first9Average: null,
+        scoringAverage: null,
         checkoutAttempts: 0,
         checkoutHits: 0,
         checkoutRate: null,
@@ -196,5 +198,51 @@ describe('computeMatchStats', () => {
     expect(s[1]?.first9Average).toBeCloseTo((0 + 281) / 18 * 3);
     expect(s[0]).toMatchObject({ legsWon: 1, bestLegDarts: 10, highestFinish: 20 });
     expect(s[1]).toMatchObject({ legsWon: 1, bestLegDarts: 10, highestFinish: 20 });
+  });
+});
+
+describe('scoringAverage (Ø bis 100: nur Aufnahmen mit Restpunktzahl über 100 zu Beginn)', () => {
+  const x701: X01Config = { ...base, startScore: 701 };
+  const x301: X01Config = { ...base, startScore: 301 };
+
+  it('bleibt beim langen Doppel-1-Werfen unverändert, während der normale Average sinkt', () => {
+    // 3×180 (Rest 161), 159 (Rest 2), danach wird D1 oft verfehlt
+    const scoring = [total(180), total(180), total(180), total(159)];
+    const hunting = Array.from({ length: 10 }, () => misses).flat();
+    const before = stats(x701, 1, scoring)[0];
+    const after = stats(x701, 1, [...scoring, ...hunting])[0];
+    expect(before?.scoringAverage).toBe(174.75);
+    expect(after?.scoringAverage).toBe(174.75);
+    expect(before?.threeDartAverage).toBe(174.75);
+    expect(after?.threeDartAverage).toBeCloseTo((699 / 42) * 3);
+  });
+
+  it('schließt eine Aufnahme ab genau 100 Rest aus', () => {
+    // 301 -> 121 -> 100; die dritte Aufnahme beginnt bei 100
+    const s = stats(x301, 1, [total(180), total(21), total(60)]);
+    expect(s[0]?.scoringAverage).toBe(100.5);
+  });
+
+  it('zählt eine Aufnahme ab 101 Rest mit', () => {
+    // 301 -> 121 -> 101; die dritte Aufnahme beginnt bei 101
+    const s = stats(x301, 1, [total(180), total(20), total(60)]);
+    expect(s[0]?.scoringAverage).toBeCloseTo((260 / 9) * 3);
+  });
+
+  it('zählt einen Bust über 100 mit 0 Punkten und seinen Darts', () => {
+    const s = stats(x301, 1, [total(180), total(180)]);
+    expect(s[0]?.scoringAverage).toBe(90);
+  });
+
+  it('rechnet mit den tatsächlich geworfenen Darts einer Bust-Aufnahme', () => {
+    // 301 -> 121; T20, T20 (Rest 1) = Bust nach 2 Darts
+    const s = stats(x301, 1, [total(180), ...darts('T20', 'T20')]);
+    expect(s[0]?.scoringAverage).toBe(108);
+  });
+
+  it('ist je Spieler null, solange er keine passende Aufnahme hat', () => {
+    const s = stats(x301, 2, [total(180)]);
+    expect(s[0]?.scoringAverage).toBe(180);
+    expect(s[1]?.scoringAverage).toBeNull();
   });
 });

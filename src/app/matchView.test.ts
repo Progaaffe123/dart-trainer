@@ -62,6 +62,7 @@ describe('buildMatchView', () => {
         legsWon: 0,
         setsWon: 0,
         average: 0,
+        scoringAverage: null,
         isBot: false,
       },
       {
@@ -70,6 +71,7 @@ describe('buildMatchView', () => {
         legsWon: 0,
         setsWon: 0,
         average: 0,
+        scoringAverage: null,
         isBot: true,
       },
     ]);
@@ -291,6 +293,19 @@ describe('buildMatchView', () => {
       const { stored } = await build([HUMAN], [], { ...CONFIG, ...patch });
       expect(buildMatchView(stored, PLAYERS).configSummary).toBe(expected);
     });
+  });
+
+  it('liefert je Teilnehmer den Ø bis 100 ohne die Aufnahmen ab 100 Rest', async () => {
+    const config: X01Config = { ...CONFIG, startScore: 301 };
+    const t20 = d(20, 3);
+    const nil = [MISS, MISS, MISS];
+    // Andy 180 (Rest 121), Bot 3x Miss, Andy 60 (61), Bot 3x Miss, Andy 3x Miss ab Rest 61
+    const darts = [t20, t20, t20, ...nil, d(20, 1), d(20, 1), d(20, 1), ...nil, ...nil];
+    const { stored } = await build([HUMAN, BOT], darts, config);
+    const v = buildMatchView(stored, PLAYERS);
+    expect(v.participants[0]?.average).toBeCloseTo((240 / 9) * 3);
+    expect(v.participants[0]?.scoringAverage).toBe(120);
+    expect(v.participants[1]?.scoringAverage).toBe(0);
   });
 
   it('berechnet Statistiken je Teilnehmer', async () => {

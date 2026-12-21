@@ -22,6 +22,7 @@ function checkoutText(s: PlayerMatchStats): string {
 
 const ROWS: { label: string; value: (s: PlayerMatchStats) => string }[] = [
   { label: '3-Dart-Ø', value: (s) => s.threeDartAverage.toFixed(1) },
+  { label: 'Ø bis 100', value: (s) => (s.scoringAverage === null ? NONE : s.scoringAverage.toFixed(1)) },
   { label: 'First-9-Ø', value: (s) => (s.first9Average === null ? NONE : s.first9Average.toFixed(1)) },
   { label: 'Checkout-Quote', value: checkoutText },
   { label: 'Höchstes Finish', value: (s) => orNone(s.highestFinish) },

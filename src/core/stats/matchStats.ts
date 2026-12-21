@@ -8,6 +8,8 @@ export interface PlayerMatchStats {
   threeDartAverage: number;
   /** Average der ersten (bis zu) 3 Aufnahmen jedes Legs; `null` ohne Aufnahmen. */
   first9Average: number | null;
+  /** Ø nur über Aufnahmen, die mit mehr als 100 Rest beginnen („Ø bis 100“); `null` ohne solche. Ungerundet. */
+  scoringAverage: number | null;
   checkoutAttempts: number;
   checkoutHits: number;
   /** Treffer / Versuche; `null` ohne Versuche. */
@@ -28,6 +30,8 @@ const BAND_60 = 60;
 const BAND_100 = 100;
 const BAND_140 = 140;
 const BAND_180 = 180;
+/** Ab diesem Rest beginnt das Auschecken; solche Aufnahmen zählen nicht zum Scoring. */
+const SCORING_LIMIT = 100;
 
 function key(set: number, leg: number): string {
   return `${String(set)}:${String(leg)}`;
@@ -65,6 +69,17 @@ function first9(visits: readonly VisitRecord[]): number | null {
   );
 }
 
+function scoringAverage(visits: readonly VisitRecord[]): number | null {
+  const scoring = visits.filter((v) => v.remainingBefore > SCORING_LIMIT);
+  if (scoring.length === 0) {
+    return null;
+  }
+  return average(
+    sum(scoring, (v) => v.scored),
+    sum(scoring, (v) => v.dartsThrown),
+  );
+}
+
 function bestLegDarts(visits: readonly VisitRecord[], state: X01State, player: number): number | null {
   const perLeg = new Map<string, number>();
   for (const v of visits) {
@@ -89,6 +104,7 @@ function playerStats(state: X01State, player: number): PlayerMatchStats {
     pointsScored,
     threeDartAverage: dartsThrown === 0 ? 0 : average(pointsScored, dartsThrown),
     first9Average: first9(visits),
+    scoringAverage: scoringAverage(visits),
     checkoutAttempts,
     checkoutHits,
     checkoutRate: checkoutAttempts === 0 ? null : checkoutHits / checkoutAttempts,

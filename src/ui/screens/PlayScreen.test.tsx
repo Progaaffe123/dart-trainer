@@ -122,6 +122,19 @@ describe('PlayScreen Dart-Eingabe', () => {
   });
 });
 
+describe('PlayScreen Ø bis 100 im Spielstand', () => {
+  it('zeigt ohne passende Aufnahme einen Strich und danach den Wert', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
+    const board = screen.getByRole('list', { name: 'Spielstand' });
+    expect(board).toHaveTextContent('Ø 0.0 · Ø bis 100: — · Legs 0');
+    for (let i = 0; i < 3; i++) {
+      await user.click(key('T'));
+      await user.click(key('20'));
+    }
+    expect(board).toHaveTextContent('Ø 180.0 · Ø bis 100: 180.0 · Legs 0');
+  });
+});
+
 describe('PlayScreen Summeneingabe', () => {
   async function enter(user: ReturnType<typeof userEvent.setup>, digits: string) {
     for (const d of digits) await user.click(key(d));
@@ -310,6 +323,26 @@ describe('PlayScreen Zusammenfassung', () => {
     expect(onNewGame).toHaveBeenCalledOnce();
     await user.click(key('Startseite'));
     expect(onHome).toHaveBeenCalledOnce();
+  });
+
+  it('zeigt die Zeile "Ø bis 100" direkt unter dem 3-Dart-Ø', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single' } });
+    for (let i = 0; i < 3; i++) {
+      await user.click(key('T'));
+      await user.click(key('20'));
+    }
+    // Rest 121: S20 S1 Miss -> 100, danach T20 D20 zum Checkout (beginnt bei 100, zählt nicht)
+    await user.click(key('20'));
+    await user.click(key('1'));
+    await user.click(key('Miss'));
+    await user.click(key('T'));
+    await user.click(key('20'));
+    await user.click(key('D'));
+    await user.click(key('20'));
+    expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('3-Dart-Ø112.9');
+    expect(rows[2]).toHaveTextContent('Ø bis 100100.5');
   });
 
   it('erlaubt, den letzten Wurf zurückzunehmen', async () => {

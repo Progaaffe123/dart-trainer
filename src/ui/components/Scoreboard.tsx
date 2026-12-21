@@ -27,7 +27,8 @@ export function Scoreboard({ view }: ScoreboardProps) {
               {p.remaining}
             </span>
             <span className="scoreboard__meta">
-              Ø {formatAverage(p.average)} · {view.showSets ? `Sets ${String(p.setsWon)} · ` : ''}Legs{' '}
+              Ø {formatAverage(p.average)} · Ø bis 100:{' '}
+              {p.scoringAverage === null ? '—' : formatAverage(p.scoringAverage)} · {view.showSets ? `Sets ${String(p.setsWon)} · ` : ''}Legs{' '}
               {p.legsWon}
             </span>
           </li>

@@ -13,6 +13,8 @@ export interface ParticipantView {
   setsWon: number;
   /** Ungerundeter 3-Dart-Average; die UI rundet nur für die Anzeige. */
   average: number;
+  /** Ungerundeter Ø bis 100; `null` ohne Aufnahme über 100 Rest. */
+  scoringAverage: number | null;
   isBot: boolean;
 }
 
@@ -113,6 +115,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
       legsWon: state.legsWon[i] ?? 0,
       setsWon: state.setsWon[i] ?? 0,
       average: stats[i]?.threeDartAverage ?? 0,
+      scoringAverage: stats[i]?.scoringAverage ?? null,
       isBot: p.kind === 'bot',
     })),
     currentPlayer: current,
