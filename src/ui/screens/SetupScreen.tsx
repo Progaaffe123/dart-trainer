@@ -144,6 +144,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
     entries.flatMap((e) => (e.participant.kind === 'human' ? [e.participant.playerId] : [])),
   );
   const available = players.filter((p) => !chosenIds.has(p.id));
+  const hasHuman = entries.some((e) => e.participant.kind === 'human');
   const shownBotName = customBotName ?? botName(botAverage);
 
   const addEntry = (label: string, participant: Participant) => {
@@ -239,6 +240,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
           ))}
         </ul>
         {entries.length === 0 && <p className="hint">Mindestens ein Teilnehmer</p>}
+        {entries.length > 0 && !hasHuman && <p className="hint">Mindestens ein menschlicher Spieler</p>}
         {full && <p className="hint">Maximal 4 Teilnehmer</p>}
 
         {available.length > 0 && (
@@ -316,7 +318,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
       <button
         type="button"
         className="btn btn--primary btn--wide"
-        disabled={entries.length === 0 || starting}
+        disabled={!hasHuman || starting}
         onClick={() => void start()}
       >
         Spiel starten

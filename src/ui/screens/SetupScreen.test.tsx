@@ -20,6 +20,20 @@ describe('SetupScreen', () => {
     expect(screen.getByText('Mindestens ein Teilnehmer')).toBeInTheDocument();
   });
 
+  it('verlangt mindestens einen menschlichen Spieler: nur Bots können nicht starten', async () => {
+    const { user, onStarted } = renderSetup();
+    await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
+    expect(screen.getByRole('button', { name: 'Spiel starten' })).toBeDisabled();
+    expect(screen.getByText('Mindestens ein menschlicher Spieler')).toBeInTheDocument();
+    expect(screen.queryByText('Mindestens ein Teilnehmer')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Spiel starten' }));
+    expect(onStarted).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen und hinzufügen' }));
+    expect(await screen.findByRole('button', { name: 'Spiel starten' })).toBeEnabled();
+    expect(screen.queryByText('Mindestens ein menschlicher Spieler')).not.toBeInTheDocument();
+  });
+
   it('hat die vorgegebenen Standardwerte', () => {
     renderSetup();
     expect(screen.getByRole('radio', { name: '501' })).toBeChecked();
@@ -97,11 +111,14 @@ describe('SetupScreen', () => {
     await user.click(screen.getByRole('radio', { name: 'Master-Out' }));
     await user.click(screen.getByRole('button', { name: 'Legs erhöhen' }));
     await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen und hinzufügen' }));
+    await screen.findByRole('button', { name: 'Andy entfernen' });
     await user.click(screen.getByRole('button', { name: 'Spiel starten' }));
     await waitFor(() => {
-      expect(onStarted).toHaveBeenCalledWith('id-1');
+      expect(onStarted).toHaveBeenCalledWith('id-2');
     });
-    const stored = await store.matches.get('id-1');
+    const stored = await store.matches.get('id-2');
     expect(stored.ok && stored.value.match.config).toEqual({
       startScore: 301,
       inMode: 'double',
@@ -109,7 +126,10 @@ describe('SetupScreen', () => {
       legsToWinSet: 2,
       setsToWinMatch: 1,
     });
-    expect(stored.ok && stored.value.participants).toEqual([{ kind: 'bot', name: 'Bot (Ø 50)', skill: { targetAverage: 50 } }]);
+    expect(stored.ok && stored.value.participants).toEqual([
+      { kind: 'bot', name: 'Bot (Ø 50)', skill: { targetAverage: 50 } },
+      { kind: 'human', playerId: 'id-1' },
+    ]);
   });
 
   it('zeigt einen Speicherfehler beim Start im Banner und startet nicht', async () => {
@@ -117,7 +137,9 @@ describe('SetupScreen', () => {
     store.matches.save = () =>
       Promise.resolve(err({ code: 'QUOTA_EXCEEDED', message: 'Der Speicher ist voll.' }));
     const { user, onStarted } = renderSetup(store);
-    await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen und hinzufügen' }));
+    await screen.findByRole('button', { name: 'Andy entfernen' });
     await user.click(screen.getByRole('button', { name: 'Spiel starten' }));
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/Der Speicher ist voll\./)).toBeInTheDocument();
@@ -129,11 +151,18 @@ describe('SetupScreen', () => {
 
   it('zeigt einen Fehler beim Laden der Spieler, die Einrichtung bleibt nutzbar', async () => {
     const store = createInMemoryStore();
-    store.players.list = () => Promise.resolve(err({ code: 'STORAGE_UNAVAILABLE', message: 'Kein Zugriff.' }));
+    const list = store.players.list.bind(store.players);
+    let first = true;
+    store.players.list = () => {
+      if (!first) return list();
+      first = false;
+      return Promise.resolve(err({ code: 'STORAGE_UNAVAILABLE', message: 'Kein Zugriff.' }));
+    };
     const { user } = renderSetup(store);
     expect(await screen.findByRole('alert')).toHaveTextContent('Kein Zugriff.');
-    await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
-    expect(screen.getByRole('button', { name: 'Spiel starten' })).toBeEnabled();
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen und hinzufügen' }));
+    expect(await screen.findByRole('button', { name: 'Spiel starten' })).toBeEnabled();
   });
 
   it('Zurück ruft onBack auf', async () => {
