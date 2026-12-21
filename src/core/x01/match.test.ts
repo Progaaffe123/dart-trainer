@@ -513,6 +513,42 @@ describe('addEvent / undo', () => {
     expect(s.currentVisitDarts).toEqual([d('S20')]);
   });
 
+  it('Undo des Satzgewinns stellt den Stand des vorherigen Sets wieder her', () => {
+    const cfg: X01Config = { ...base, legsToWinSet: 2, setsToWinMatch: 2 };
+    let m = throwDartsBy(bringPlayerTo(start(cfg), 0, 40), 0, 'D20');
+    expect(computeState(m).legsWon).toEqual([1, 0]);
+    m = throwDartsBy(bringPlayerTo(m, 0, 40), 0, 'D20');
+    const won = computeState(m);
+    expect(won.setsWon).toEqual([1, 0]);
+    expect(won.legsWon).toEqual([0, 0]);
+    expect(won.setIndex).toBe(1);
+    const s = computeState(undo(m));
+    expect(s.setsWon).toEqual([0, 0]);
+    expect(s.legsWon).toEqual([1, 0]);
+    expect(s.setIndex).toBe(0);
+    expect(s.legIndex).toBe(1);
+    expect(s.remaining[0]).toBe(40);
+    expect(s.currentPlayer).toBe(0);
+    expect(s.currentVisitDarts).toEqual([]);
+  });
+
+  it('Undo des ersten Darts im neuen Set stellt den Stand direkt nach dem Satzgewinn wieder her', () => {
+    const cfg: X01Config = { ...base, legsToWinSet: 1, setsToWinMatch: 2 };
+    const afterSet = throwDarts(bringToRemaining(start(cfg), 40), 'D20');
+    const s = computeState(undo(throwDarts(afterSet, 'S20')));
+    expect(s.setsWon).toEqual([1, 0]);
+    expect(s.legsWon).toEqual([0, 0]);
+    expect(s.currentPlayer).toBe(1);
+    expect(s.remaining).toEqual([501, 501]);
+  });
+
+  it('Summeneingabe mit zu wenigen Darts für den Checkout wird abgelehnt', () => {
+    const m = bringToRemaining(start(), 100);
+    expect(addEvent(m, { type: 'visitTotal', total: 100, dartsThrown: 1, dartsAtDouble: 1 })).toEqual(
+      err({ code: 'TOO_FEW_DARTS', remaining: 100, minDarts: 2 }),
+    );
+  });
+
   it('Undo nach Matchsieg macht das Match wieder spielbar', () => {
     const m = throwDarts(bringToRemaining(start(), 40), 'D20');
     expect(computeState(m).winner).toBe(0);

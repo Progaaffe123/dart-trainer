@@ -152,3 +152,10 @@ export function suggestCheckout(
   const path = tableFor(outMode, dartsLeft)[remaining];
   return path === undefined ? null : path.map((d) => ({ ...d }));
 }
+
+const DART_COUNTS: readonly DartsLeft[] = [1, 2, 3];
+
+/** Kleinste Dartzahl (1–3), mit der `remaining` beendbar ist; `null`, wenn es in einer Aufnahme keinen Weg gibt. */
+export function minCheckoutDarts(remaining: number, outMode: OutMode): DartsLeft | null {
+  return DART_COUNTS.find((n) => suggestCheckout(remaining, n, outMode) !== null) ?? null;
+}

@@ -1,7 +1,7 @@
 import { dartLabel } from '../core/dart';
-import { suggestCheckout } from '../core/checkout';
+import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
 import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
-import { computeState, type X01Config } from '../core/x01/match';
+import { computeState, type OutMode, type X01Config } from '../core/x01/match';
 import type { Participant, Player, StoredMatch } from './ports';
 
 export const UNKNOWN_PLAYER_NAME = 'Unbekannter Spieler';
@@ -38,6 +38,12 @@ export interface MatchView {
    * (Out-Modus und Double-In berücksichtigt)? `false`, wenn das Spiel vorbei ist.
    */
   canFinish: boolean;
+  /**
+   * Mindestanzahl Darts, mit der der Rest zu Beginn der laufenden Aufnahme beendbar ist;
+   * `null`, wenn kein Checkout in dieser Aufnahme möglich ist (dann ist `canFinish` false).
+   */
+  minCheckoutDarts: 1 | 2 | 3 | null;
+  outMode: OutMode;
   winnerIndex: number | null;
   lastVisit: LastVisitView | null;
   configSummary: string;
@@ -71,16 +77,19 @@ function participantName(p: Participant, players: readonly Player[]): string {
   return players.find((x) => x.id === p.playerId)?.name ?? UNKNOWN_PLAYER_NAME;
 }
 
-/** Kann der aktive Spieler vom Stand zu Beginn seiner laufenden Aufnahme aus beenden? */
-function canFinishFromVisitStart(stored: StoredMatch, current: number, dartsInVisit: number): boolean {
+/** Mindestanzahl Darts für einen Checkout vom Stand zu Beginn der laufenden Aufnahme; `null`, wenn keiner möglich ist. */
+function minCheckoutDartsFromVisitStart(
+  stored: StoredMatch,
+  current: number,
+  dartsInVisit: number,
+): 1 | 2 | 3 | null {
   const { match } = stored;
   const start = computeState(
     dartsInVisit === 0 ? match : { ...match, events: match.events.slice(0, match.events.length - dartsInVisit) },
   );
-  return (
-    start.hasDoubledIn[current] === true &&
-    suggestCheckout(start.remaining[current] ?? 0, DARTS_PER_VISIT, match.config.outMode) !== null
-  );
+  if (start.hasDoubledIn[current] !== true) return null;
+  const remaining = start.remaining[current] ?? 0;
+  return minCheckoutDarts(remaining, match.config.outMode);
 }
 
 /** Bereitet ein gespeichertes Spiel für die Anzeige auf (rein, ohne Seiteneffekte). */
@@ -94,7 +103,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
   const doubledIn = state.hasDoubledIn[current] === true;
   const suggestion =
     over || !doubledIn ? null : suggestCheckout(state.remaining[current] ?? 0, dartsLeft, config.outMode);
-  const canFinish = !over && canFinishFromVisitStart(stored, current, state.currentVisitDarts.length);
+  const minCheckoutDarts = over ? null : minCheckoutDartsFromVisitStart(stored, current, state.currentVisitDarts.length);
   const last = state.visits[state.visits.length - 1];
 
   return {
@@ -110,7 +119,9 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
     currentVisit: state.currentVisitDarts.map(dartLabel),
     dartsLeft,
     checkout: suggestion === null ? null : suggestion.map(dartLabel),
-    canFinish,
+    canFinish: minCheckoutDarts !== null,
+    minCheckoutDarts,
+    outMode: config.outMode,
     isBotTurn: !over && stored.participants[current]?.kind === 'bot',
     winnerIndex: state.winner,
     lastVisit:

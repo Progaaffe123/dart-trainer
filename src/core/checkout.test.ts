@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestCheckout } from './checkout';
+import { minCheckoutDarts, suggestCheckout } from './checkout';
 import { dartLabel, dartScore, isDouble, isTriple, type Dart } from './dart';
 import type { OutMode } from './x01/config';
 
@@ -142,4 +142,18 @@ describe('suggestCheckout result ownership', () => {
     expect(labels(suggestCheckout(100, 3, 'double'))).toEqual(['T20', 'D20']);
   });
 
+});
+
+describe('minCheckoutDarts', () => {
+  it.each<[number, 'double' | 'single' | 'master', number | null]>([
+    [40, 'double', 1],
+    [100, 'double', 2],
+    [170, 'double', 3],
+    [171, 'double', null],
+    [159, 'double', null],
+    [60, 'single', 1],
+    [0, 'double', null],
+  ])('Rest %s (%s) -> %s', (rest, mode, expected) => {
+    expect(minCheckoutDarts(rest, mode)).toBe(expected);
+  });
 });

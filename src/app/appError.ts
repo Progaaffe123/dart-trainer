@@ -20,6 +20,8 @@ function describeGameError(e: X01Error): string {
       return `Die Summe ${String(e.total)} ist mit drei Darts nicht möglich.`;
     case 'CHECKOUT_IMPOSSIBLE':
       return `Mit ${String(e.remaining)} Rest ist in dieser Aufnahme kein Checkout möglich.`;
+    case 'TOO_FEW_DARTS':
+      return `Mit ${String(e.remaining)} Rest braucht ein Checkout mindestens ${String(e.minDarts)} Darts.`;
     case 'INVALID_DART_COUNTS':
       return 'Die Angaben zu geworfenen Darts und Darts auf das Doppel passen nicht zusammen.';
   }

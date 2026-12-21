@@ -232,6 +232,38 @@ describe('buildMatchView', () => {
     });
   });
 
+  describe('minCheckoutDarts und outMode', () => {
+    const t20x3 = [d(20, 3), d(20, 3), d(20, 3)];
+    const to141 = [...t20x3, ...t20x3];
+
+    it('ist null, wenn kein Checkout in dieser Aufnahme möglich ist', async () => {
+      const { stored } = await build([HUMAN]);
+      expect(buildMatchView(stored, PLAYERS).minCheckoutDarts).toBeNull();
+    });
+
+    it.each<[string, Dart[], number]>([
+      ['Rest 141: 3 Darts', to141, 3],
+      ['Rest 100: 2 Darts', [...to141, d(20, 1), d(20, 1), d(1, 1)], 2],
+      ['Rest 30: 1 Dart', [...to141, d(17, 3), d(20, 3), MISS], 1],
+    ])('%s', async (_name, darts, expected) => {
+      const { stored } = await build([HUMAN], darts);
+      expect(buildMatchView(stored, PLAYERS).minCheckoutDarts).toBe(expected);
+    });
+
+    it('bezieht sich auf den Rest zu Beginn der laufenden Aufnahme', async () => {
+      // 30 vor der Aufnahme (min 1); nach einem Dart wären es 10
+      const { stored } = await build([HUMAN], [...to141, d(17, 3), d(20, 3), MISS, d(20, 1)]);
+      expect(buildMatchView(stored, PLAYERS).minCheckoutDarts).toBe(1);
+    });
+
+    it('übernimmt den Out-Modus aus der Konfiguration', async () => {
+      const master = await build([HUMAN], [], { ...CONFIG, outMode: 'master' });
+      expect(buildMatchView(master.stored, PLAYERS).outMode).toBe('master');
+      const dbl = await build([HUMAN]);
+      expect(buildMatchView(dbl.stored, PLAYERS).outMode).toBe('double');
+    });
+  });
+
   it('zeigt Sets nur bei Satzspiel', async () => {
     const single = await build([HUMAN]);
     expect(buildMatchView(single.stored, PLAYERS).showSets).toBe(false);

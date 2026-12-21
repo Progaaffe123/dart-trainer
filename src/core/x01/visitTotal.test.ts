@@ -75,7 +75,42 @@ describe('validateVisitTotal', () => {
   });
 
   it('master-out: Checkout 159 erlaubt (keine Double-Out-Sperre)', () => {
-    expect(validateVisitTotal(159, 3, 0, 159, 'master', 'straight', true)).toEqual(ok({ bust: false, checkout: true }));
+    expect(validateVisitTotal(159, 3, 1, 159, 'master', 'straight', true)).toEqual(ok({ bust: false, checkout: true }));
+  });
+
+  it('master-out: Checkout mit dartsAtDouble 0: INVALID_DART_COUNTS', () => {
+    expect(validateVisitTotal(100, 3, 0, 100, 'master', 'straight', true)).toEqual(err({ code: 'INVALID_DART_COUNTS' }));
+  });
+
+  it.each([0, 4, 1.5, Number.NaN])('dartsThrown %s: INVALID_DART_COUNTS', (n) => {
+    expect(dbl(20, n, 0, 501)).toEqual(err({ code: 'INVALID_DART_COUNTS' }));
+  });
+
+  it.each([-1, 1.5, Number.NaN])('dartsAtDouble %s: INVALID_DART_COUNTS', (n) => {
+    expect(dbl(20, 3, n, 501)).toEqual(err({ code: 'INVALID_DART_COUNTS' }));
+  });
+
+  it('Rest 100 mit 1 Dart: TOO_FEW_DARTS (min 2)', () => {
+    expect(dbl(100, 1, 1, 100)).toEqual(err({ code: 'TOO_FEW_DARTS', remaining: 100, minDarts: 2 }));
+  });
+
+  it('Rest 170 mit 2 Darts: TOO_FEW_DARTS (min 3)', () => {
+    expect(dbl(170, 2, 1, 170)).toEqual(err({ code: 'TOO_FEW_DARTS', remaining: 170, minDarts: 3 }));
+  });
+
+  it('Rest 40 mit 1 Dart: Checkout', () => {
+    expect(dbl(40, 1, 1, 40)).toEqual(ok({ bust: false, checkout: true }));
+  });
+
+  it('single-out: Rest 60 mit 1 Dart (T20) erlaubt, Rest 100 mit 1 Dart nicht', () => {
+    expect(validateVisitTotal(60, 1, 0, 60, 'single', 'straight', true)).toEqual(ok({ bust: false, checkout: true }));
+    expect(validateVisitTotal(100, 1, 0, 100, 'single', 'straight', true)).toEqual(
+      err({ code: 'TOO_FEW_DARTS', remaining: 100, minDarts: 2 }),
+    );
+  });
+
+  it('Bust bleibt mit wenigen Darts ein Bust ohne Fehler', () => {
+    expect(dbl(120, 1, 1, 100)).toEqual(ok({ bust: true, checkout: false }));
   });
 
   it('Double-In: erste Summe 0 ist weder Bust noch Checkout', () => {
