@@ -23,6 +23,8 @@ interface PlayScreenProps {
 interface PendingTotal {
   total: number;
   isCheckout: boolean;
+  minDarts: 1 | 2 | 3;
+  askDouble: boolean;
 }
 
 type Op = Promise<Result<StoredMatch, AppError>>;
@@ -46,6 +48,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [stored, setStored] = useState<StoredMatch | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Speicherfehler bleiben sichtbar, bis wieder erfolgreich gespeichert wurde. */
+  const [storageWarning, setStorageWarning] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -54,6 +58,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [totalText, setTotalText] = useState('');
   const [pending, setPending] = useState<PendingTotal | null>(null);
   const busyRef = useRef(false);
+  const storageWarningRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -74,18 +79,24 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
 
   const view = useMemo(() => (stored === null ? null : buildMatchView(stored, players)), [stored, players]);
 
+  const markStorageWarning = useCallback((on: boolean) => {
+    storageWarningRef.current = on;
+    setStorageWarning(on);
+  }, []);
+
   /** Führt genau eine Änderung gleichzeitig aus; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
   const run = useCallback(async (what: string, op: () => Op, isBot = false): Promise<boolean> => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
-    setError(null);
+    if (!storageWarningRef.current) setError(null);
     setBotStalled(false);
     let result: Awaited<Op>;
     try {
       result = await op();
     } catch (e) {
       setError(`Unerwarteter Fehler: ${e instanceof Error ? e.message : String(e)} Es wurde nichts verändert.`);
+      markStorageWarning(false);
       if (isBot) setBotStalled(true);
       return false;
     } finally {
@@ -94,12 +105,15 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     }
     if (result.ok) {
       setStored(result.value);
+      setError(null);
+      markStorageWarning(false);
       return true;
     }
     setError(describeInputError(what, result.error));
+    markStorageWarning(result.error.code === 'STORAGE');
     if (isBot) setBotStalled(true);
     return false;
-  }, []);
+  }, [markStorageWarning]);
 
   const isBotTurn = view?.isBotTurn === true;
   useEffect(() => {
@@ -150,10 +164,15 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const banner = error !== null && (
     <ErrorBanner
       message={botStalled ? `${error} Mit ✕ wird der Bot-Zug erneut versucht.` : error}
-      onDismiss={() => {
-        setError(null);
-        setBotStalled(false);
-      }}
+      {...(storageWarning && !botStalled
+        ? {}
+        : {
+            onDismiss: () => {
+              setError(null);
+              markStorageWarning(false);
+              setBotStalled(false);
+            },
+          })}
     />
   );
 
@@ -192,8 +211,10 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
 
   const submitTotal = (total: number) => {
     const rest = current?.remaining ?? 0;
-    if (view.canFinish && total <= rest) {
-      setPending({ total, isCheckout: total === rest });
+    const isCheckout = total === rest;
+    const askDouble = view.outMode !== 'single';
+    if (view.minCheckoutDarts !== null && (isCheckout || askDouble)) {
+      setPending({ total, isCheckout, minDarts: view.minCheckoutDarts, askDouble });
       return;
     }
     void sendTotal(total, { dartsThrown: 3, dartsAtDouble: 0 });
@@ -233,6 +254,9 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
             <DartCountPrompt
               total={pending.total}
               isCheckout={pending.isCheckout}
+              minDarts={pending.minDarts}
+              askDouble={pending.askDouble}
+              outMode={view.outMode}
               disabled={inputDisabled}
               onConfirm={(counts) => void sendTotal(pending.total, counts)}
               onCancel={() => {

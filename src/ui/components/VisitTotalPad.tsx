@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { OutMode } from '../../core/x01/match';
 
 export const MAX_VISIT_TOTAL = 180;
 const MAX_DIGITS = 3;
@@ -94,27 +95,42 @@ interface DartCountPromptProps {
   total: number;
   /** `true`, wenn die Summe den Rest genau abräumt (Checkout). */
   isCheckout: boolean;
+  /** Kleinste Dartzahl, mit der ein Checkout möglich ist. */
+  minDarts: 1 | 2 | 3;
+  /** Fragt nach Darts aufs Doppel (nicht bei Single-Out). */
+  askDouble: boolean;
+  outMode: OutMode;
   disabled: boolean;
   onConfirm: (counts: DartCounts) => void;
   onCancel: () => void;
 }
 
 type Three = 1 | 2 | 3;
+type Zero = 0 | 1 | 2 | 3;
 const ONE_TO_THREE: readonly Three[] = [1, 2, 3];
-const ZERO_TO_THREE: readonly (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+const ZERO_TO_THREE: readonly Zero[] = [0, 1, 2, 3];
 
 /** Fragt Dart-Anzahlen ab, wenn sie für die Statistik (Checkout-Quote) nötig sind. */
-export function DartCountPrompt({ total, isCheckout, disabled, onConfirm, onCancel }: DartCountPromptProps) {
+export function DartCountPrompt({
+  total,
+  isCheckout,
+  minDarts,
+  askDouble,
+  outMode,
+  disabled,
+  onConfirm,
+  onCancel,
+}: DartCountPromptProps) {
   const [thrown, setThrown] = useState<Three>(3);
-  const [atDouble, setAtDouble] = useState<0 | 1 | 2 | 3>(isCheckout ? 1 : 0);
+  const [atDouble, setAtDouble] = useState<Zero>(isCheckout ? 1 : 0);
 
   const thrownCount: Three = isCheckout ? thrown : 3;
-  const options = isCheckout ? ONE_TO_THREE.filter((n) => n <= thrownCount) : ZERO_TO_THREE;
-  const doubleValue = Math.min(Math.max(atDouble, isCheckout ? 1 : 0), isCheckout ? thrownCount : 3) as
-    | 0
-    | 1
-    | 2
-    | 3;
+  const thrownOptions = ONE_TO_THREE.filter((n) => n >= minDarts);
+  const doubleOptions = isCheckout ? ONE_TO_THREE.filter((n) => n <= thrownCount) : ZERO_TO_THREE;
+  const doubleValue: Zero = !askDouble
+    ? 0
+    : (Math.min(Math.max(atDouble, isCheckout ? 1 : 0), isCheckout ? thrownCount : 3) as Zero);
+  const doubleLegend = outMode === 'master' ? 'Darts aufs Doppel/Triple' : 'Darts aufs Doppel';
 
   return (
     <form
@@ -131,7 +147,7 @@ export function DartCountPrompt({ total, isCheckout, disabled, onConfirm, onCanc
         <fieldset className="choice">
           <legend>Darts gesamt</legend>
           <div className="choice__options">
-            {ONE_TO_THREE.map((n) => (
+            {thrownOptions.map((n) => (
               <label key={n} className="chip">
                 <input
                   type="radio"
@@ -148,25 +164,27 @@ export function DartCountPrompt({ total, isCheckout, disabled, onConfirm, onCanc
           </div>
         </fieldset>
       )}
-      <fieldset className="choice">
-        <legend>Darts aufs Doppel</legend>
-        <div className="choice__options">
-          {options.map((n) => (
-            <label key={n} className="chip">
-              <input
-                type="radio"
-                name="darts-doppel"
-                checked={doubleValue === n}
-                disabled={disabled}
-                onChange={() => {
-                  setAtDouble(n);
-                }}
-              />
-              <span>{n}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {askDouble && (
+        <fieldset className="choice">
+          <legend>{doubleLegend}</legend>
+          <div className="choice__options">
+            {doubleOptions.map((n) => (
+              <label key={n} className="chip">
+                <input
+                  type="radio"
+                  name="darts-doppel"
+                  checked={doubleValue === n}
+                  disabled={disabled}
+                  onChange={() => {
+                    setAtDouble(n);
+                  }}
+                />
+                <span>{n}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="row">
         <button type="button" className="btn" disabled={disabled} onClick={onCancel}>
           Abbrechen

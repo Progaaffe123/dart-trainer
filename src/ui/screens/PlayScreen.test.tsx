@@ -27,13 +27,15 @@ async function setup(options: { config?: X01Config; withBot?: boolean; fakeTimer
     Object.assign(globalThis, { jest: { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) } });
   }
   const store = createInMemoryStore();
-  const control = { failSave: false };
+  const control: { failSave: boolean; gate: Promise<void> | null } = { failSave: false, gate: null };
   const matches: MatchRepository = {
     ...store.matches,
-    save: (m) =>
-      control.failSave
-        ? Promise.resolve(err({ code: 'QUOTA_EXCEEDED' as const, message: 'Speicher voll.' }))
-        : store.matches.save(m),
+    save: async (m) => {
+      if (control.gate !== null) await control.gate;
+      return control.failSave
+        ? err({ code: 'QUOTA_EXCEEDED' as const, message: 'Speicher voll.' })
+        : store.matches.save(m);
+    },
   };
   let n = 0;
   const idGen = () => `id-${String((n += 1))}`;
@@ -195,6 +197,97 @@ describe('PlayScreen Summeneingabe', () => {
   });
 });
 
+describe('PlayScreen Rückgängig während einer Operation', () => {
+  it('ist gesperrt, solange gespeichert wird, und danach wieder frei', async () => {
+    const { user, control } = await setup();
+    let release: () => void = () => undefined;
+    control.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await user.click(key('20'));
+    expect(key('Rückgängig')).toBeDisabled();
+    control.gate = null;
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    expect(remaining()).toHaveTextContent('481');
+    expect(key('Rückgängig')).toBeEnabled();
+  });
+});
+
+describe('PlayScreen Summeneingabe: Dart-Anzahlen', () => {
+  async function enter(user: ReturnType<typeof userEvent.setup>, digits: string) {
+    for (const d of digits) await user.click(key(d));
+  }
+  async function to121(config: X01Config) {
+    const ctx = await setup({ config: { ...config, startScore: 301 } });
+    await ctx.user.click(screen.getByRole('switch', { name: 'Summe' }));
+    await enter(ctx.user, '180');
+    await ctx.user.click(key('OK'));
+    expect(remaining()).toHaveTextContent('121');
+    return ctx;
+  }
+
+  it('bietet bei einem Checkout nur mögliche Dart-Anzahlen an (Rest 21: mindestens 2)', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    for (const t of ['180', '100']) {
+      await enter(user, t);
+      await user.click(key('OK'));
+    }
+    await user.click(key('Bestätigen'));
+    await enter(user, '21');
+    await user.click(key('OK'));
+    const group = screen.getByRole('group', { name: 'Darts gesamt' });
+    expect(within(group).queryByRole('radio', { name: '1' })).not.toBeInTheDocument();
+    expect(within(group).getByRole('radio', { name: '2' })).toBeInTheDocument();
+    expect(within(group).getByRole('radio', { name: '3' })).toBeInTheDocument();
+  });
+
+  it('fragt bei einem Bust nach Darts aufs Doppel, wenn ein Finish möglich war', async () => {
+    const { user, matchService, matchId } = await to121(CONFIG);
+    const spy = vi.spyOn(matchService, 'enterVisitTotal');
+    await enter(user, '125');
+    await user.click(key('OK'));
+    expect(screen.queryByRole('group', { name: 'Darts gesamt' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '2' }));
+    await user.click(key('Bestätigen'));
+    expect(spy).toHaveBeenCalledWith(matchId, 125, 3, 2);
+    expect(remaining()).toHaveTextContent('121');
+  });
+
+  it('fragt bei Single-Out nie nach Darts aufs Doppel und sendet 0', async () => {
+    const { user, matchService, matchId } = await to121({ ...CONFIG, outMode: 'single' });
+    const spy = vi.spyOn(matchService, 'enterVisitTotal');
+    await enter(user, '60');
+    await user.click(key('OK'));
+    expect(screen.queryByText('Darts aufs Doppel')).not.toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith(matchId, 60, 3, 0);
+    await enter(user, '125');
+    await user.click(key('OK'));
+    expect(spy).toHaveBeenLastCalledWith(matchId, 125, 3, 0);
+  });
+
+  it('fragt bei Single-Out-Checkout nur nach Darts gesamt', async () => {
+    const { user, matchService, matchId } = await to121({ ...CONFIG, outMode: 'single' });
+    const spy = vi.spyOn(matchService, 'enterVisitTotal');
+    await enter(user, '121');
+    await user.click(key('OK'));
+    expect(screen.getByRole('group', { name: 'Darts gesamt' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Darts aufs Doppel' })).not.toBeInTheDocument();
+    await user.click(key('Bestätigen'));
+    expect(spy).toHaveBeenCalledWith(matchId, 121, 3, 0);
+  });
+
+  it('nennt bei Master-Out Doppel/Triple', async () => {
+    const { user } = await to121({ ...CONFIG, outMode: 'master' });
+    await enter(user, '60');
+    await user.click(key('OK'));
+    expect(screen.getByRole('group', { name: 'Darts aufs Doppel/Triple' })).toBeInTheDocument();
+  });
+});
+
 describe('PlayScreen Zusammenfassung', () => {
   it('zeigt nach dem Checkout Sieger, Statistik und Navigation', async () => {
     const { user, onNewGame, onHome } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single' } });
@@ -245,9 +338,37 @@ describe('PlayScreen Fehler', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('S20');
     expect(remaining()).toHaveTextContent('501');
     control.failSave = false;
-    await user.click(key('Meldung schließen'));
     await user.click(key('20'));
     expect(remaining()).toHaveTextContent('481');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('hält die Speicherwarnung bis zum nächsten erfolgreichen Speichern sichtbar und nicht schließbar', async () => {
+    const { user, control } = await setup();
+    control.failSave = true;
+    await user.click(key('20'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
+    expect(screen.queryByRole('button', { name: 'Meldung schließen' })).not.toBeInTheDocument();
+    await user.click(key('19'));
+    expect(screen.getByRole('alert')).toHaveTextContent('S19');
+    control.failSave = false;
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    await user.click(key('18'));
+    expect(remaining()).toHaveTextContent('483');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('andere Fehler verschwinden weiterhin bei der nächsten Eingabe', async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    for (const d of '179') await user.click(key(d));
+    await user.click(key('OK'));
+    expect(screen.getByRole('alert')).toHaveTextContent('nicht möglich');
+    expect(screen.getByRole('button', { name: 'Meldung schließen' })).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    await user.click(key('20'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -405,6 +526,7 @@ describe('PlayScreen Bot', () => {
     const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
     const spy = vi.spyOn(matchService, 'playBotVisit');
     await humanVisit(user);
+    expect(key('Rückgängig')).toBeEnabled();
     await user.click(key('Rückgängig'));
     await advance(2000);
     expect(spy).not.toHaveBeenCalled();
