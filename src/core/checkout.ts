@@ -9,25 +9,36 @@ const MAX_SCORE = 180;
 /** Bevorzugte Enddoppel in dieser Reihenfolge; Rest nach absteigender Nummer. */
 const PREFERRED_DOUBLES: readonly number[] = [20, 16, 8, 10, 12, 18, 4, 2, 1, BULL];
 
+type HitDart = Extract<Dart, { kind: 'hit' }>;
+
 interface Segment {
-  readonly dart: Dart;
+  readonly dart: HitDart;
   readonly score: number;
   /** Rang als Setup-Dart (kleiner = bevorzugt). */
   readonly setupRank: number;
 }
 
-function hit(number: number, multiplier: Multiplier): Dart {
+function hit(number: number, multiplier: Multiplier): HitDart {
   return { kind: 'hit', number, multiplier };
 }
 
+/** Aufschläge für unnatürliche Setup-Darts (Bull nur wenn nötig, Doppel vermeiden). */
+const BULL_SETUP_PENALTY = 50;
+const SINGLE_BULL_SETUP_PENALTY = 30;
+const DOUBLE_SETUP_PENALTY = 20;
+/** Gewicht des Enddoppels gegenüber der Summe der Setup-Ränge. */
+const FINISH_WEIGHT = 3;
+/** Setup-Rang der Singles liegt hinter allen Triples (T20..T1 = 0..19, S20..S1 = 20..39). */
+const SINGLE_BASE = 20;
+
 function setupRank(number: number, multiplier: Multiplier): number {
-  if (number === BULL) {
-    return multiplier === 2 ? 100 : 40;
-  }
   const byNumber = 20 - number;
+  if (number === BULL) {
+    return SINGLE_BASE + 20 + (multiplier === 2 ? BULL_SETUP_PENALTY : SINGLE_BULL_SETUP_PENALTY);
+  }
   if (multiplier === 3) return byNumber;
-  if (multiplier === 1) return 20 + byNumber;
-  return 41 + byNumber;
+  if (multiplier === 1) return SINGLE_BASE + byNumber;
+  return SINGLE_BASE + byNumber + DOUBLE_SETUP_PENALTY;
 }
 
 function buildSegments(): readonly Segment[] {
@@ -48,20 +59,20 @@ function buildSegments(): readonly Segment[] {
 
 const SEGMENTS: readonly Segment[] = buildSegments();
 
-function isValidFinish(dart: Dart, outMode: OutMode): boolean {
-  if (dart.kind !== 'hit') return false;
+function isValidFinish(dart: HitDart, outMode: OutMode): boolean {
   if (outMode === 'single') return true;
   if (outMode === 'master') return dart.multiplier !== 1;
   return dart.multiplier === 2;
 }
 
 /** Rang des letzten Darts (kleiner = bevorzugt). */
-function finishRank(dart: Dart): number {
-  if (dart.kind !== 'hit') return Number.MAX_SAFE_INTEGER;
+function finishRank(dart: HitDart): number {
   if (dart.multiplier === 2) {
     const preferred = PREFERRED_DOUBLES.indexOf(dart.number);
-    return preferred >= 0 ? preferred : PREFERRED_DOUBLES.length + (20 - dart.number);
+    return preferred >= 0 ? preferred : PREFERRED_DOUBLES.length + (19 - dart.number);
   }
+  // Nur Single-/Master-Out: Singles und Triples ranken hinter allen Doppeln (>= 100),
+  // höhere Punktzahl zuerst, bei gleicher Punktzahl das Single vor dem Triple.
   const score = dartScore(dart);
   return 100 + (60 - score) * 2 + (dart.multiplier === 1 ? 0 : 1);
 }
@@ -70,12 +81,15 @@ interface Candidate {
   readonly darts: readonly Dart[];
   readonly length: number;
   readonly cost: number;
+  /** Bei gleichen Kosten gewinnt das bevorzugte Enddoppel. */
+  readonly finish: number;
 }
 
 function isBetter(candidate: Candidate, current: Candidate | undefined): boolean {
   if (current === undefined) return true;
   if (candidate.length !== current.length) return candidate.length < current.length;
-  return candidate.cost < current.cost;
+  if (candidate.cost !== current.cost) return candidate.cost < current.cost;
+  return candidate.finish < current.finish;
 }
 
 function sortSetup(setup: readonly Segment[]): Segment[] {
@@ -88,12 +102,13 @@ function buildTable(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly 
   const consider = (setup: readonly Segment[], finisher: Segment, total: number): void => {
     if (total > MAX_SCORE || !isValidFinish(finisher.dart, outMode)) return;
     const ordered = sortSetup(setup);
-    const cost =
-      finishRank(finisher.dart) * 1000 + ordered.reduce((sum, s) => sum + s.setupRank, 0);
+    const finish = finishRank(finisher.dart);
+    const cost = finish * FINISH_WEIGHT + ordered.reduce((sum, s) => sum + s.setupRank, 0);
     const candidate: Candidate = {
       darts: [...ordered.map((s) => s.dart), finisher.dart],
       length: ordered.length + 1,
       cost,
+      finish,
     };
     if (isBetter(candidate, best[total])) best[total] = candidate;
   };

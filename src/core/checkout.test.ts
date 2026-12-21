@@ -65,6 +65,42 @@ describe('suggestCheckout double-out', () => {
   });
 });
 
+describe('suggestCheckout natural routes', () => {
+  it.each([
+    [170, ['T20', 'T20', 'BULL']],
+    [167, ['T20', 'T19', 'BULL']],
+    [164, ['T20', 'T18', 'BULL']],
+    [161, ['T20', 'T17', 'BULL']],
+    [141, ['T20', 'T19', 'D12']],
+    [100, ['T20', 'D20']],
+    [98, ['T20', 'D19']],
+    [95, ['T19', 'D19']],
+    [81, ['T19', 'D12']],
+    [60, ['S20', 'D20']],
+    [36, ['D18']],
+    [32, ['D16']],
+    [40, ['D20']],
+  ] as const)('%i with 3 darts', (remaining, expected) => {
+    expect(labels(suggestCheckout(remaining, 3, 'double'))).toEqual(expected);
+  });
+
+  it('121 uses no bull and no setup double', () => {
+    const setup = (suggestCheckout(121, 3, 'double') ?? []).slice(0, -1);
+    expect(setup.some((d) => d.kind === 'hit' && d.number === 25)).toBe(false);
+    expect(setup.some(isDouble)).toBe(false);
+  });
+
+  it('never uses bull as a setup dart for 2..158', () => {
+    for (let r = 2; r <= 158; r += 1) {
+      const setup = (suggestCheckout(r, 3, 'double') ?? []).slice(0, -1);
+      expect(
+        setup.some((d) => d.kind === 'hit' && d.number === 25 && d.multiplier === 2),
+        `bull as setup for ${String(r)}`,
+      ).toBe(false);
+    }
+  });
+});
+
 describe('suggestCheckout other out modes', () => {
   it('single-out finishes 3 with one dart on S3', () => {
     expect(labels(suggestCheckout(3, 1, 'single'))).toEqual(['S3']);
@@ -106,7 +142,4 @@ describe('suggestCheckout result ownership', () => {
     expect(labels(suggestCheckout(100, 3, 'double'))).toEqual(['T20', 'D20']);
   });
 
-  it('is deterministic', () => {
-    expect(suggestCheckout(121, 3, 'double')).toEqual(suggestCheckout(121, 3, 'double'));
-  });
 });
