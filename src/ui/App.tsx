@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ErrorBanner } from './components/ErrorBanner';
 import { HomeScreen } from './screens/HomeScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
@@ -10,7 +11,24 @@ type Screen =
   | { name: 'setup' }
   | { name: 'play'; matchId: string };
 
-export function App() {
+export const STORAGE_FALLBACK_MESSAGE =
+  'Speicher nicht verfügbar – Spiele werden nur bis zum Schließen der App behalten.';
+
+interface AppProps {
+  /** Die Daten liegen nur im Arbeitsspeicher; der Hinweis bleibt dauerhaft sichtbar. */
+  inMemoryFallback?: boolean;
+}
+
+export function App({ inMemoryFallback = false }: AppProps) {
+  return (
+    <>
+      {inMemoryFallback && <ErrorBanner message={STORAGE_FALLBACK_MESSAGE} />}
+      <Screens />
+    </>
+  );
+}
+
+function Screens() {
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
   const goHome = () => {
     setScreen({ name: 'home' });
