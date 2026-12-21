@@ -110,7 +110,7 @@ export class MatchService {
   /** Wirft alle Darts der aktuellen Bot-Aufnahme (höchstens 3) und speichert danach einmal. */
   playBotVisit(id: string): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.load(id);
+      const loaded = await this.loadRaw(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       const state = computeState(stored.match);
@@ -135,7 +135,7 @@ export class MatchService {
   /** Nimmt die letzte menschliche Eingabe samt nachfolgender Bot-Darts zurück. */
   undo(id: string): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.load(id);
+      const loaded = await this.loadRaw(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       if (!stored.eventOrigins.includes('human')) return ok(stored);
@@ -160,7 +160,7 @@ export class MatchService {
 
   private humanEvent(id: string, event: X01Event): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.load(id);
+      const loaded = await this.loadRaw(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       const added = addEvent(stored.match, event);
@@ -181,7 +181,12 @@ export class MatchService {
     };
   }
 
-  private async load(id: string): AppResult<StoredMatch> {
+  /** Lädt ein Spiel (in der Warteschlange, also nach allen laufenden Änderungen). */
+  load(id: string): AppResult<StoredMatch> {
+    return this.enqueue(() => this.loadRaw(id));
+  }
+
+  private async loadRaw(id: string): AppResult<StoredMatch> {
     const r = await this.matches.get(id);
     return r.ok ? r : err({ code: 'STORAGE', error: r.error });
   }

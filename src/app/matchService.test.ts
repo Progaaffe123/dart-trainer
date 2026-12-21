@@ -340,6 +340,20 @@ describe('undo', () => {
   });
 });
 
+describe('load', () => {
+  it('liefert das gespeicherte Match', async () => {
+    const { service } = setup();
+    const m = await startMatch(service, [HUMAN]);
+    expect(unwrap(await service.load(m.id))).toEqual(m);
+  });
+
+  it('meldet ein unbekanntes Match als STORAGE-Fehler', async () => {
+    const { service } = setup();
+    const e = expectError(await service.load('gibt-es-nicht'));
+    expect(e).toMatchObject({ code: 'STORAGE', error: { code: 'NOT_FOUND' } });
+  });
+});
+
 describe('resume', () => {
   it('liefert null ohne unfertiges Match', async () => {
     const { service } = setup();

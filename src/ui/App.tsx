@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HomeScreen } from './screens/HomeScreen';
+import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
 import { SetupScreen } from './screens/SetupScreen';
 
@@ -13,6 +14,10 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
   const goHome = () => {
     setScreen({ name: 'home' });
+  };
+
+  const goSetup = () => {
+    setScreen({ name: 'setup' });
   };
 
   switch (screen.name) {
@@ -42,15 +47,6 @@ export function App() {
         />
       );
     case 'play':
-      // Platzhalter: Task 11 ersetzt diesen Bildschirm.
-      return (
-        <main className="screen">
-          <h1>Spiel läuft</h1>
-          <p>Spiel-ID: {screen.matchId}</p>
-          <button type="button" className="btn" onClick={goHome}>
-            Zur Startseite
-          </button>
-        </main>
-      );
+      return <PlayScreen matchId={screen.matchId} onNewGame={goSetup} onHome={goHome} />;
   }
 }

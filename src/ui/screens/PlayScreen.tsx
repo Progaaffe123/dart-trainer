@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { describeAppError, type AppError } from '../../app/appError';
+import { buildMatchView, type MatchView } from '../../app/matchView';
+import type { Player, StoredMatch } from '../../app/ports';
+import { suggestCheckout } from '../../core/checkout';
+import { dartLabel, type Dart } from '../../core/dart';
+import type { Result } from '../../core/result';
+import { DartPad } from '../components/DartPad';
+import { ErrorBanner } from '../components/ErrorBanner';
+import { Scoreboard } from '../components/Scoreboard';
+import { DartCountPrompt, VisitTotalPad, type DartCounts } from '../components/VisitTotalPad';
+import { useServices } from '../services';
+import { SummaryScreen } from './SummaryScreen';
+
+/** Pause vor dem automatischen Bot-Zug, damit man sieht, wer dran ist. */
+export const BOT_DELAY_MS = 700;
+
+interface PlayScreenProps {
+  matchId: string;
+  onNewGame: () => void;
+  onHome: () => void;
+}
+
+interface PendingTotal {
+  total: number;
+  isCheckout: boolean;
+}
+
+type Op = Promise<Result<StoredMatch, AppError>>;
+
+/** Speicherfehler bei einer Eingabe: der Wurf ist weder gespeichert noch gezählt. */
+function describeInputError(what: string, error: AppError): string {
+  const text = describeAppError(error);
+  return error.code === 'STORAGE' ? `Nicht gespeichert: ${what} wurde nicht gezählt. ${text}` : text;
+}
+
+function lastVisitText(view: MatchView): string | null {
+  const last = view.lastVisit;
+  if (last === null) return null;
+  const name = view.participants[last.playerIndex]?.name ?? '';
+  const what = last.labels === null ? 'Summe' : last.labels.join(' ');
+  return `${name}: ${what} = ${String(last.total)}${last.bust ? ' (Bust)' : ''}`;
+}
+
+export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
+  const { matchService, playerService } = useServices();
+  const [stored, setStored] = useState<StoredMatch | null>(null);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [botStalled, setBotStalled] = useState(false);
+  const [totalMode, setTotalMode] = useState(false);
+  const [totalText, setTotalText] = useState('');
+  const [pending, setPending] = useState<PendingTotal | null>(null);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([matchService.load(matchId), playerService.list()]).then(([match, list]) => {
+      if (!active) return;
+      if (match.ok) setStored(match.value);
+      else setError(describeAppError(match.error));
+      if (list.ok) setPlayers(list.value);
+      else setError(describeAppError(list.error));
+    });
+    return () => {
+      active = false;
+    };
+  }, [matchService, playerService, matchId]);
+
+  const view = useMemo(() => (stored === null ? null : buildMatchView(stored, players)), [stored, players]);
+
+  /** Führt genau eine Änderung gleichzeitig aus; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
+  const run = useCallback(async (what: string, op: () => Op, isBot = false): Promise<boolean> => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    const result = await op();
+    busyRef.current = false;
+    setBusy(false);
+    if (result.ok) {
+      setStored(result.value);
+      return true;
+    }
+    setError(describeInputError(what, result.error));
+    if (isBot) setBotStalled(true);
+    return false;
+  }, []);
+
+  const isBotTurn = view?.isBotTurn === true;
+  useEffect(() => {
+    if (!isBotTurn || busy || botStalled) return;
+    const timer = setTimeout(() => {
+      void run('Der Bot-Zug', () => matchService.playBotVisit(matchId), true);
+    }, BOT_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isBotTurn, busy, botStalled, stored, matchService, matchId, run]);
+
+  if (view === null) {
+    return (
+      <main className="screen">
+        {error === null ? (
+          <p className="hint">Spiel wird geladen …</p>
+        ) : (
+          <>
+            <ErrorBanner
+              message={error}
+              onDismiss={() => {
+                setError(null);
+              }}
+            />
+            <button type="button" className="btn" onClick={onHome}>
+              Startseite
+            </button>
+          </>
+        )}
+      </main>
+    );
+  }
+
+  const banner = error !== null && (
+    <ErrorBanner
+      message={botStalled ? `${error} Mit ✕ wird der Bot-Zug erneut versucht.` : error}
+      onDismiss={() => {
+        setError(null);
+        setBotStalled(false);
+      }}
+    />
+  );
+
+  const undo = async () => {
+    const ok = await run('Das Zurücknehmen', () => matchService.undo(matchId));
+    if (ok) setPending(null);
+  };
+
+  if (view.winnerIndex !== null) {
+    return (
+      <main className="screen">
+        {banner}
+        <SummaryScreen view={view} disabled={busy} onUndo={() => void undo()} onNewGame={onNewGame} onHome={onHome} />
+      </main>
+    );
+  }
+
+  const inputDisabled = busy || view.isBotTurn;
+  const current = view.participants[view.currentPlayer];
+  const botName = current?.name ?? '';
+  const config = stored?.match.config;
+  const lastText = lastVisitText(view);
+
+  const throwDart = (dart: Dart) => {
+    void run(`Der Dart ${dartLabel(dart)}`, () => matchService.throwDart(matchId, dart));
+  };
+
+  const sendTotal = async (total: number, counts: DartCounts) => {
+    const ok = await run(`Die Summe ${String(total)}`, () =>
+      matchService.enterVisitTotal(matchId, total, counts.dartsThrown, counts.dartsAtDouble),
+    );
+    if (ok) {
+      setTotalText('');
+      setPending(null);
+    }
+  };
+
+  const submitTotal = (total: number) => {
+    const rest = current?.remaining ?? 0;
+    if (total === rest) {
+      setPending({ total, isCheckout: true });
+      return;
+    }
+    const canFinish = config !== undefined && suggestCheckout(rest, 3, config.outMode) !== null;
+    if (canFinish && total < rest) {
+      setPending({ total, isCheckout: false });
+      return;
+    }
+    void sendTotal(total, { dartsThrown: 3, dartsAtDouble: 0 });
+  };
+
+  const slots = [0, 1, 2].map((i) => view.currentVisit[i] ?? '·');
+
+  return (
+    <main className="play">
+      <section className="play__board">
+        {banner}
+        <Scoreboard view={view} />
+        <p className="play__info">
+          {view.checkout === null ? 'Kein Checkout' : `Vorschlag: ${view.checkout.join(' ')}`}
+        </p>
+        {view.isBotTurn && !botStalled && <p className="play__info play__info--bot">{botName} wirft …</p>}
+        {lastText !== null && (
+          <p className="play__info" data-testid="last-visit">
+            Letzte Aufnahme – {lastText}
+          </p>
+        )}
+        <p className="hint">{view.configSummary}</p>
+      </section>
+      <section className="play__pad" aria-label="Eingabe">
+        <div className="play__visit" aria-label="Aufnahme">
+          <span className="play__visit-label">Dart</span>
+          {slots.map((s, i) => (
+            <span key={i} className="play__slot">
+              {s}
+            </span>
+          ))}
+        </div>
+        {totalMode ? (
+          pending === null ? (
+            <VisitTotalPad value={totalText} disabled={inputDisabled} onChange={setTotalText} onSubmit={submitTotal} />
+          ) : (
+            <DartCountPrompt
+              total={pending.total}
+              isCheckout={pending.isCheckout}
+              disabled={inputDisabled}
+              onConfirm={(counts) => void sendTotal(pending.total, counts)}
+              onCancel={() => {
+                setPending(null);
+              }}
+            />
+          )
+        ) : (
+          <DartPad disabled={inputDisabled} onDart={throwDart} />
+        )}
+        <div className="play__actions">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={totalMode}
+            aria-label="Summe"
+            className={totalMode ? 'key key--toggle key--on' : 'key key--toggle'}
+            disabled={inputDisabled || view.currentVisit.length > 0}
+            onClick={() => {
+              setTotalMode(!totalMode);
+              setPending(null);
+            }}
+          >
+            Summe
+          </button>
+          <button
+            type="button"
+            className="key"
+            aria-label="Rückgängig"
+            disabled={busy}
+            onClick={() => void undo()}
+          >
+            ↶
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
