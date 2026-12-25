@@ -96,6 +96,15 @@ describe('PlayScreen Dart-Eingabe', () => {
     expect(key('25')).toBeEnabled();
   });
 
+  it('zeigt S / D / T / Miss unter den Zahlen, direkt über Summe und Rückgängig', async () => {
+    await setup();
+    const below = (first: HTMLElement, second: HTMLElement) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const multipliers = screen.getByRole('group', { name: 'Multiplikator' });
+    expect(below(screen.getByRole('group', { name: 'Zahlen' }), multipliers)).toBe(true);
+    expect(below(multipliers, screen.getByRole('switch', { name: 'Summe' }))).toBe(true);
+  });
+
   it('Miss zählt als Dart ohne Punkte', async () => {
     const { user } = await setup();
     await user.click(key('Miss'));

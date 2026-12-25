@@ -28,6 +28,21 @@ export function DartPad({ disabled, onDart }: DartPadProps) {
 
   return (
     <div className="dartpad">
+      <div className="dartpad__numbers" role="group" aria-label="Zahlen">
+        {NUMBERS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            className="key"
+            disabled={disabled || !createDart(n, multiplier).ok}
+            onClick={() => {
+              throwNumber(n);
+            }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
       <div className="dartpad__multipliers" role="group" aria-label="Multiplikator">
         {MULTIPLIERS.map((m) => (
           <button
@@ -55,21 +70,6 @@ export function DartPad({ disabled, onDart }: DartPadProps) {
         >
           Miss
         </button>
-      </div>
-      <div className="dartpad__numbers" role="group" aria-label="Zahlen">
-        {NUMBERS.map((n) => (
-          <button
-            key={n}
-            type="button"
-            className="key"
-            disabled={disabled || !createDart(n, multiplier).ok}
-            onClick={() => {
-              throwNumber(n);
-            }}
-          >
-            {n}
-          </button>
-        ))}
       </div>
     </div>
   );
