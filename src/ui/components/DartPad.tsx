@@ -5,7 +5,6 @@ import { UndoKey } from './UndoKey';
 interface DartPadProps {
   disabled: boolean;
   onDart: (dart: Dart) => void;
-  undoDisabled: boolean;
   onUndo: () => void;
 }
 
@@ -16,7 +15,7 @@ const TOGGLES: readonly { label: string; value: Multiplier }[] = [
 ];
 const NUMBERS: readonly number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
-export function DartPad({ disabled, onDart, undoDisabled, onUndo }: DartPadProps) {
+export function DartPad({ disabled, onDart, onUndo }: DartPadProps) {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
 
   const throwDart = (dart: Dart) => {
@@ -75,7 +74,7 @@ export function DartPad({ disabled, onDart, undoDisabled, onUndo }: DartPadProps
             {t.label}
           </button>
         ))}
-        <UndoKey disabled={undoDisabled} onUndo={onUndo} />
+        <UndoKey onUndo={onUndo} />
       </div>
     </div>
   );

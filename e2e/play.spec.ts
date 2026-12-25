@@ -51,3 +51,44 @@ test('Offline: nach dem ersten Laden startet die App ohne Netz', async ({ page, 
   await page.getByRole('button', { name: 'Neues Spiel' }).click();
   await expect(page.getByRole('heading', { name: 'Neues Spiel' })).toBeVisible();
 });
+
+const NUMBERS = ['20', '19', '18'];
+
+test('Drei Zahlen innerhalb von 100 ms getippt: alle drei zählen', async ({ page }) => {
+  await startMatchAgainstBot(page);
+  const centres: { x: number; y: number }[] = [];
+  for (const name of NUMBERS) {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    if (box === null) throw new Error(`Taste ${name} ist nicht sichtbar`);
+    centres.push({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }
+
+  // Echte Berührungen ohne Warten dazwischen; Playwright-Locator würden auf eine freie Taste warten.
+  await Promise.all(centres.map(({ x, y }) => page.touchscreen.tap(x, y)));
+
+  await expect(page.getByLabel('Andy Rest')).toHaveText('244');
+});
+
+test('Drei Tasten im selben Augenblick, während gespeichert wird: alle drei zählen', async ({ page }) => {
+  await startMatchAgainstBot(page);
+
+  await page.getByRole('button', { name: '20', exact: true }).evaluate((_first, names) => {
+    const keys = [...document.querySelectorAll('button')];
+    for (const name of names) keys.find((key) => key.textContent === name)?.click();
+  }, NUMBERS);
+
+  await expect(page.getByLabel('Andy Rest')).toHaveText('244');
+});
+
+test('Alle Tasten im Spiel sind gegen Doppeltipp-Zoom und Textauswahl gesichert', async ({ page }) => {
+  await startMatchAgainstBot(page);
+  const unguarded = await page.locator('.play, .play button').evaluateAll((buttons) =>
+    buttons
+      .filter((button) => {
+        const style = getComputedStyle(button);
+        return style.touchAction !== 'manipulation' || style.userSelect !== 'none';
+      })
+      .map((button) => button.textContent),
+  );
+  expect(unguarded).toEqual([]);
+});

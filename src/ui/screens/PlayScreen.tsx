@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { describeAppError, type AppError } from '../../app/appError';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { InputQueue, type DiscardReason, type Failure, type QueuedInput } from '../../app/inputQueue';
+import { describeAppError } from '../../app/appError';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
 import type { Player, StoredMatch } from '../../app/ports';
 import { dartLabel, type Dart } from '../../core/dart';
-import type { Result } from '../../core/result';
 import { DartPad } from '../components/DartPad';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Scoreboard } from '../components/Scoreboard';
@@ -30,12 +30,28 @@ interface PendingTotal {
   askDouble: boolean;
 }
 
-type Op = Promise<Result<StoredMatch, AppError>>;
-
 /** Speicherfehler bei einer Eingabe: der Wurf ist weder gespeichert noch gezählt. */
-function describeInputError(what: string, error: AppError): string {
-  const text = describeAppError(error);
-  return error.code === 'STORAGE' ? `Nicht gespeichert: ${what} wurde nicht gezählt. ${text}` : text;
+function describeFailure(what: string, failure: Failure): string {
+  if ('thrown' in failure) return `Unerwarteter Fehler: ${failure.thrown} Es wurde nichts verändert.`;
+  const text = describeAppError(failure.error);
+  return failure.error.code === 'STORAGE' ? `Nicht gespeichert: ${what} wurde nicht gezählt. ${text}` : text;
+}
+
+function describeLost(lost: number): string {
+  if (lost === 0) return '';
+  return lost === 1
+    ? ' 1 weitere Eingabe wurde ebenfalls nicht gezählt.'
+    : ` ${String(lost)} weitere Eingaben wurden ebenfalls nicht gezählt.`;
+}
+
+const DISCARD_REASONS: Readonly<Record<DiscardReason, string>> = {
+  botTurn: 'Der Bot ist am Zug.',
+  visitEnded: 'Die Aufnahme war mit Bust oder Checkout beendet.',
+};
+
+function describeDiscarded(count: number, reason: DiscardReason): string {
+  const what = count === 1 ? '1 Eingabe wurde' : `${String(count)} Eingaben wurden`;
+  return `${what} nicht gezählt: ${DISCARD_REASONS[reason]}`;
 }
 
 export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
@@ -44,18 +60,19 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [players, setPlayers] = useState<Player[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** Speicherfehler bleiben sichtbar, bis wieder erfolgreich gespeichert wurde. */
-  const [storageWarning, setStorageWarning] = useState(false);
+  const [storageWarning, markStorageWarning] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [busy, setBusy] = useState(false);
+  /** Laufende und wartende Änderungen. */
+  const [queued, setQueued] = useState(0);
+  /** Hinweis auf verworfene Eingaben; bleibt bis zur nächsten Eingabe oder zum Schließen. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [botStalled, setBotStalled] = useState(false);
   /** Der Bot hat gerade ausgecheckt; seine Aufnahme wird noch gezeigt. */
   const [holding, setHolding] = useState(false);
   const [totalMode, setTotalMode] = useState(false);
   const [totalText, setTotalText] = useState('');
   const [pending, setPending] = useState<PendingTotal | null>(null);
-  const busyRef = useRef(false);
-  const storageWarningRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -79,43 +96,40 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     return (holding ? buildCheckoutView(stored, players) : null) ?? buildMatchView(stored, players);
   }, [stored, players, holding]);
 
-  const markStorageWarning = useCallback((on: boolean) => {
-    storageWarningRef.current = on;
-    setStorageWarning(on);
-  }, []);
+  /** Alle Änderungen laufen nacheinander; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
+  const [queue] = useState(
+    () =>
+      new InputQueue({
+        size: setQueued,
+        saved: (input, next) => {
+          setStored(next);
+          // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
+          setHolding(input.kind === 'bot' && isBotCheckout(next));
+          setError(null);
+          markStorageWarning(false);
+        },
+        failed: (input, failure, lost) => {
+          const storage = 'error' in failure && failure.error.code === 'STORAGE';
+          setError(describeFailure(input.label, failure) + describeLost(lost));
+          markStorageWarning(storage);
+          // Sonst würde der nächste Bot-Wurf die Meldung gleich wieder löschen.
+          if (storage || input.kind === 'bot') setBotStalled(true);
+        },
+        discarded: (count, reason) => {
+          setNotice(describeDiscarded(count, reason));
+        },
+      }),
+  );
 
-  /** Führt genau eine Änderung gleichzeitig aus; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
-  const run = useCallback(async (what: string, op: () => Op, isBot = false): Promise<boolean> => {
-    if (busyRef.current) return false;
-    busyRef.current = true;
-    setBusy(true);
-    if (!storageWarningRef.current) setError(null);
-    setBotStalled(false);
-    let result: Awaited<Op>;
-    try {
-      result = await op();
-    } catch (e) {
-      setError(`Unerwarteter Fehler: ${e instanceof Error ? e.message : String(e)} Es wurde nichts verändert.`);
-      markStorageWarning(false);
-      if (isBot) setBotStalled(true);
-      return false;
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-    if (result.ok) {
-      setStored(result.value);
-      // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
-      setHolding(isBot && isBotCheckout(result.value));
-      setError(null);
-      markStorageWarning(false);
-      return true;
-    }
-    setError(describeInputError(what, result.error));
-    markStorageWarning(result.error.code === 'STORAGE');
-    if (isBot) setBotStalled(true);
-    return false;
-  }, [markStorageWarning]);
+  const submit = useCallback(
+    (input: QueuedInput) => {
+      if (!storageWarning) setError(null);
+      if (input.kind !== 'bot') setNotice(null);
+      setBotStalled(false);
+      queue.push(input);
+    },
+    [queue, storageWarning],
+  );
 
   useEffect(() => {
     if (!holding) return;
@@ -127,16 +141,18 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     };
   }, [holding]);
 
+  const busy = queued > 0;
   const isBotTurn = view?.isBotTurn === true;
   useEffect(() => {
+    // Der Bot wartet, bis alle Eingaben gespeichert sind.
     if (!isBotTurn || busy || botStalled) return;
     const timer = setTimeout(() => {
-      void run('Der Bot-Wurf', () => matchService.playBotDart(matchId), true);
+      submit({ kind: 'bot', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
     }, BOT_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [isBotTurn, busy, botStalled, stored, matchService, matchId, run]);
+  }, [isBotTurn, busy, botStalled, stored, matchService, matchId, submit]);
 
   if (view === null) {
     return (
@@ -173,51 +189,77 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     );
   }
 
-  const banner = error !== null && (
-    <ErrorBanner
-      message={botStalled ? `${error} Mit ✕ wird der Bot-Wurf erneut versucht.` : error}
-      {...(storageWarning && !botStalled
-        ? {}
-        : {
-            onDismiss: () => {
-              setError(null);
-              markStorageWarning(false);
-              setBotStalled(false);
-            },
-          })}
-    />
+  const stalled = botStalled && view.isBotTurn;
+  const banner = (
+    <>
+      {error !== null && (
+        <ErrorBanner
+          message={stalled ? `${error} Mit ✕ wird der Bot-Wurf erneut versucht.` : error}
+          {...(storageWarning && !stalled
+            ? {}
+            : {
+                onDismiss: () => {
+                  setError(null);
+                  markStorageWarning(false);
+                  setBotStalled(false);
+                },
+              })}
+        />
+      )}
+      {notice !== null && (
+        <ErrorBanner
+          message={notice}
+          onDismiss={() => {
+            setNotice(null);
+          }}
+        />
+      )}
+    </>
   );
 
-  const undo = async () => {
-    const ok = await run('Das Zurücknehmen', () => matchService.undo(matchId));
-    if (ok) setPending(null);
+  const undo = () => {
+    submit({
+      kind: 'undo',
+      label: 'Das Zurücknehmen',
+      run: async () => {
+        const result = await matchService.undo(matchId);
+        if (result.ok) setPending(null);
+        return result;
+      },
+    });
   };
 
   if (view.winnerIndex !== null) {
     return (
       <main className="screen">
         {banner}
-        <SummaryScreen view={view} disabled={busy} onUndo={() => void undo()} onNewGame={onNewGame} onHome={onHome} />
+        <SummaryScreen view={view} disabled={busy} onUndo={undo} onNewGame={onNewGame} onHome={onHome} />
       </main>
     );
   }
 
-  const inputDisabled = busy || holding || view.isBotTurn;
+  /** Nur wenn niemand etwas eintippen darf; während des Speicherns wird eingereiht. */
+  const locked = holding || view.isBotTurn;
   const current = view.participants[view.currentPlayer];
   const botName = current?.name ?? '';
 
   const throwDart = (dart: Dart) => {
-    void run(`Der Dart ${dartLabel(dart)}`, () => matchService.throwDart(matchId, dart));
+    submit({ kind: 'score', label: `Der Dart ${dartLabel(dart)}`, run: () => matchService.throwDart(matchId, dart) });
   };
 
-  const sendTotal = async (total: number, counts: DartCounts) => {
-    const ok = await run(`Die Summe ${String(total)}`, () =>
-      matchService.enterVisitTotal(matchId, total, counts.dartsThrown, counts.dartsAtDouble),
-    );
-    if (ok) {
-      setTotalText('');
-      setPending(null);
-    }
+  const sendTotal = (total: number, counts: DartCounts) => {
+    // Sofort leeren, damit die nächste Summe schon getippt werden kann.
+    setTotalText('');
+    submit({
+      kind: 'score',
+      label: `Die Summe ${String(total)}`,
+      run: async () => {
+        const result = await matchService.enterVisitTotal(matchId, total, counts.dartsThrown, counts.dartsAtDouble);
+        if (result.ok) setPending(null);
+        else setTotalText((text) => (text === '' ? String(total) : text));
+        return result;
+      },
+    });
   };
 
   const submitTotal = (total: number) => {
@@ -228,7 +270,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
       setPending({ total, isCheckout, minDarts: view.minCheckoutDarts, askDouble });
       return;
     }
-    void sendTotal(total, { dartsThrown: 3, dartsAtDouble: 0 });
+    sendTotal(total, { dartsThrown: 3, dartsAtDouble: 0 });
   };
 
 
@@ -239,7 +281,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
       aria-checked={totalMode}
       aria-label="Summe"
       className={totalMode ? 'key play__summe key--on' : 'key play__summe'}
-      disabled={inputDisabled || view.currentVisit.length > 0}
+      disabled={locked || busy || view.currentVisit.length > 0}
       onClick={() => {
         setTotalMode(!totalMode);
         setPending(null);
@@ -270,7 +312,13 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
         {totalMode ? (
           <>
             {pending === null ? (
-              <VisitTotalPad value={totalText} disabled={inputDisabled} onChange={setTotalText} onSubmit={submitTotal} />
+              <VisitTotalPad
+                value={totalText}
+                disabled={locked}
+                submitDisabled={busy}
+                onChange={setTotalText}
+                onSubmit={submitTotal}
+              />
             ) : (
               <DartCountPrompt
                 total={pending.total}
@@ -278,19 +326,21 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
                 minDarts={pending.minDarts}
                 askDouble={pending.askDouble}
                 outMode={view.outMode}
-                disabled={inputDisabled}
-                onConfirm={(counts) => void sendTotal(pending.total, counts)}
+                disabled={locked || busy}
+                onConfirm={(counts) => {
+                  sendTotal(pending.total, counts);
+                }}
                 onCancel={() => {
                   setPending(null);
                 }}
               />
             )}
             <div className="play__undo">
-              <UndoKey disabled={busy} onUndo={() => void undo()} />
+              <UndoKey onUndo={undo} />
             </div>
           </>
         ) : (
-          <DartPad disabled={inputDisabled} onDart={throwDart} undoDisabled={busy} onUndo={() => void undo()} />
+          <DartPad disabled={locked} onDart={throwDart} onUndo={undo} />
         )}
       </section>
     </main>

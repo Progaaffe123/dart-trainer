@@ -14,11 +14,13 @@ export function parseVisitTotal(text: string): number | null {
 interface VisitTotalPadProps {
   value: string;
   disabled: boolean;
+  /** OK wartet, solange die vorige Eingabe gespeichert wird; Ziffern bleiben tippbar. */
+  submitDisabled: boolean;
   onChange: (value: string) => void;
   onSubmit: (total: number) => void;
 }
 
-export function VisitTotalPad({ value, disabled, onChange, onSubmit }: VisitTotalPadProps) {
+export function VisitTotalPad({ value, disabled, submitDisabled, onChange, onSubmit }: VisitTotalPadProps) {
   const total = parseVisitTotal(value);
   const tooHigh = /^\d+$/.test(value) && Number(value) > MAX_VISIT_TOTAL;
   const append = (digit: string) => {
@@ -74,7 +76,7 @@ export function VisitTotalPad({ value, disabled, onChange, onSubmit }: VisitTota
         <button
           type="button"
           className="key key--ok"
-          disabled={disabled || total === null}
+          disabled={disabled || submitDisabled || total === null}
           onClick={() => {
             if (total !== null) onSubmit(total);
           }}

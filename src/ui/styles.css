@@ -290,6 +290,15 @@ body:has(.play) {
   height: 100dvh;
 }
 
+/* Schnelles Tippen auf iOS: kein Doppeltipp-Zoom, keine Textauswahl, kein grauer Blitz. */
+.play,
+.play button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .play {
   --key-h: clamp(44px, 7dvh, 56px);
   /* Höhe der Tastatur im Hochformat; die Karten bekommen den Rest. */

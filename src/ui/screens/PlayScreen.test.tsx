@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
@@ -6,6 +6,7 @@ import { MatchService } from '../../app/matchService';
 import { PlayerService } from '../../app/playerService';
 import type { MatchRepository, Participant } from '../../app/ports';
 import { validateStoredMatch } from '../../app/validateStoredMatch';
+import { dartLabel } from '../../core/dart';
 import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
 import type { X01Config } from '../../core/x01/match';
@@ -21,7 +22,14 @@ const CONFIG: X01Config = {
 };
 const BOT: Participant = { kind: 'bot', name: 'Bot (Ø 60)', skill: { targetAverage: 60 } };
 
-async function setup(options: { config?: X01Config; withBot?: boolean; second?: boolean; fakeTimers?: boolean } = {}) {
+async function setup(
+  options: {
+    config?: X01Config;
+    withBot?: boolean;
+    second?: boolean;
+    fakeTimers?: boolean;
+  } = {},
+) {
   if (options.fakeTimers === true) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // Testing Library erkennt Fake-Timer nur über ein `jest`-Objekt und blockiert sonst in `waitFor`/`user.click`.
@@ -316,22 +324,140 @@ describe('PlayScreen Summeneingabe', () => {
   });
 });
 
-describe('PlayScreen Rückgängig während einer Operation', () => {
-  it('ist gesperrt, solange gespeichert wird, und danach wieder frei', async () => {
-    const { user, control } = await setup();
-    let release: () => void = () => undefined;
-    control.gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await user.click(key('20'));
-    expect(key('Rückgängig')).toBeDisabled();
+/** Hält das Speichern an, bis `release` aufgerufen wird (langsames Gerät). */
+function slowSaves(control: { gate: Promise<void> | null }) {
+  let open: () => void = () => undefined;
+  control.gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return async () => {
     control.gate = null;
     await act(async () => {
-      release();
-      await Promise.resolve();
+      open();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
+  };
+}
+
+/** Tippt ohne auf das Speichern zu warten. */
+const tap = (...names: string[]) => {
+  for (const name of names) fireEvent.click(key(name));
+};
+
+describe('PlayScreen schnelle Eingaben', () => {
+  async function storedDarts(matchService: MatchService, matchId: string) {
+    const loaded = await matchService.load(matchId);
+    if (!loaded.ok) throw new Error('nicht ladbar');
+    return loaded.value.match.events.map((e) => (e.type === 'dart' ? dartLabel(e.dart) : `Summe ${String(e.total)}`));
+  }
+
+  it('speichert und zeigt alle drei schnell getippten Darts in der richtigen Reihenfolge', async () => {
+    const { control, matchService, matchId } = await setup();
+    const release = slowSaves(control);
+    tap('20', '19', '18');
+    await release();
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S19', 'S18']);
+    expect(remaining()).toHaveTextContent('444');
+  });
+
+  it('Double und Triple gehören zu dem Tipp, für den sie gesetzt wurden', async () => {
+    const { control, matchService, matchId } = await setup();
+    const release = slowSaves(control);
+    tap('Triple', '20', '19', 'Double', '18');
+    await release();
+    expect(await storedDarts(matchService, matchId)).toEqual(['T20', 'S19', 'D18']);
+  });
+
+  it('reiht Rückgängig ein, statt es zu verwerfen', async () => {
+    const { control, matchService, matchId } = await setup();
+    const release = slowSaves(control);
+    tap('20', '19', 'Rückgängig', '18');
+    await release();
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S18']);
+  });
+
+  it('bricht bei einem Speicherfehler ab und nennt die Zahl der nicht gezählten Eingaben', async () => {
+    const { control, matchService, matchId, user } = await setup();
+    await user.click(key('20'));
+    const release = slowSaves(control);
+    control.failSave = true;
+    tap('19', '18', '17');
+    await release();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Nicht gespeichert: Der Dart S19 wurde nicht gezählt.');
+    expect(alert).toHaveTextContent('2 weitere Eingaben wurden ebenfalls nicht gezählt.');
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20']);
     expect(remaining()).toHaveTextContent('481');
-    expect(key('Rückgängig')).toBeEnabled();
+    control.failSave = false;
+    await user.click(key('16'));
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S16']);
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('gibt überzählige Darts nicht dem Bot und sagt das', async () => {
+    const { control, matchService, matchId, user } = await setup({
+      withBot: true,
+      fakeTimers: true,
+    });
+    const bot = vi.spyOn(matchService, 'playBotDart');
+    let open: () => void = () => undefined;
+    control.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    tap('20', '20', '20', '19', '18');
+    await advance(BOT_DELAY_MS * 3);
+    // Solange Eingaben ausstehen, wirft der Bot nicht.
+    expect(bot).not.toHaveBeenCalled();
+    control.gate = null;
+    await act(async () => {
+      open();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S20', 'S20']);
+    const message = '2 Eingaben wurden nicht gezählt: Der Bot ist am Zug.';
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    // Die Meldung bleibt, auch wenn der Bot inzwischen erfolgreich wirft.
+    await advance(BOT_DELAY_MS);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    await user.click(key('Meldung schließen'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('gibt nach einem Bust eingetippte Darts nicht dem nächsten Spieler', async () => {
+    const { control, matchService, matchId, user } = await setup({
+      config: { ...CONFIG, startScore: 301 },
+      second: true,
+    });
+    for (let i = 0; i < 3; i++) await user.click(key('Triple')).then(() => user.click(key('20')));
+    for (let i = 0; i < 3; i++) await user.click(key('0'));
+    const release = slowSaves(control);
+    // Rest 121: T20, T20 -> 1 Rest = Bust bei Double-Out; der dritte Tipp gehört niemandem.
+    tap('Triple', '20', 'Triple', '20', '5');
+    await release();
+    expect(await storedDarts(matchService, matchId)).toHaveLength(8);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '1 Eingabe wurde nicht gezählt: Die Aufnahme war mit Bust oder Checkout beendet.',
+    );
+    expect(remaining('Ben')).toHaveTextContent('301');
+  });
+});
+
+describe('PlayScreen Summeneingabe während des Speicherns', () => {
+  it('behält die schon getippte nächste Summe und sperrt nur OK', async () => {
+    const { control, user } = await setup({ second: true });
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    const release = slowSaves(control);
+    tap('6', '0', 'OK', '4', '5');
+    expect(key('OK')).toBeDisabled();
+    await release();
+    expect(screen.getByLabelText('Eingegebene Summe')).toHaveTextContent('45');
+    await user.click(key('OK'));
+    await waitFor(() => {
+      expect(remaining('Ben')).toHaveTextContent('456');
+    });
+    expect(remaining()).toHaveTextContent('441');
   });
 });
 
