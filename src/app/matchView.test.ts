@@ -4,7 +4,7 @@ import { seededRng } from '../core/rng';
 import type { X01Config } from '../core/x01/match';
 import { createInMemoryStore } from './inMemoryRepositories';
 import { MatchService } from './matchService';
-import { buildCheckoutView, buildMatchView } from './matchView';
+import { buildCheckoutView, buildMatchView, isBotCheckout } from './matchView';
 import type { Participant, Player, StoredMatch } from './ports';
 
 const CONFIG: X01Config = {
@@ -214,6 +214,28 @@ describe('buildMatchView', () => {
         visitSum: 121,
         dartsInLeg: 6,
       });
+    });
+  });
+
+  describe('isBotCheckout', () => {
+    const t20 = d(20, 3);
+    const config: X01Config = { ...CONFIG, startScore: 301, outMode: 'single' };
+
+    it('ist false nach dem Checkout eines Menschen und ohne Checkout', async () => {
+      const human = await build([HUMAN, BOT], [t20, t20, t20, MISS, MISS, MISS, t20, d(19, 3), d(4, 1)], config);
+      expect(isBotCheckout(human.stored)).toBe(false);
+      const fresh = await build([BOT, HUMAN], [], config);
+      expect(isBotCheckout(fresh.stored)).toBe(false);
+    });
+
+    it('ist true direkt nach dem Checkout eines Bots und danach wieder false', async () => {
+      const bot = { ...config, legsToWinSet: 2 };
+      // Die Darts werden direkt gebucht, der erste Teilnehmer ist der Bot.
+      const won = await build([BOT, HUMAN], [t20, t20, t20, MISS, MISS, MISS, t20, d(19, 3), d(4, 1)], bot);
+      expect(isBotCheckout(won.stored)).toBe(true);
+      const next = await won.service.throwDart('m1', t20);
+      if (!next.ok) throw new Error('Wurf fehlgeschlagen');
+      expect(isBotCheckout(next.value)).toBe(false);
     });
   });
 

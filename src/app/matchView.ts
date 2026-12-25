@@ -1,7 +1,7 @@
 import { dartLabel, dartScore, type Dart } from '../core/dart';
 import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
 import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
-import { computeState, type OutMode, type X01Config, type X01State } from '../core/x01/match';
+import { computeState, type OutMode, type X01Config, type VisitRecord, type X01State } from '../core/x01/match';
 import type { Participant, Player, StoredMatch } from './ports';
 
 export const UNKNOWN_PLAYER_NAME = 'Unbekannter Spieler';
@@ -163,6 +163,18 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
   };
 }
 
+/** Die Aufnahme, mit der das letzte Ereignis ausgecheckt hat; sonst `null`. */
+function justCheckedOut(state: X01State): VisitRecord | null {
+  const last = state.visits[state.visits.length - 1];
+  return last?.checkout === true && state.currentVisitDarts.length === 0 ? last : null;
+}
+
+/** Hat mit dem letzten Ereignis ein Bot ausgecheckt? */
+export function isBotCheckout(stored: StoredMatch): boolean {
+  const last = justCheckedOut(computeState(stored.match));
+  return last !== null && stored.participants[last.playerIndex]?.kind === 'bot';
+}
+
 /**
  * Momentaufnahme direkt nach einem Checkout: die Gewinner-Aufnahme bleibt mit Rest 0 sichtbar,
  * obwohl der Spielzustand schon beim nächsten Leg bzw. beim Spielende ist. `null`, wenn das
@@ -171,8 +183,8 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
 export function buildCheckoutView(stored: StoredMatch, players: Player[]): MatchView | null {
   const { match } = stored;
   const state = computeState(match);
-  const last = state.visits[state.visits.length - 1];
-  if (last?.checkout !== true || state.currentVisitDarts.length > 0) return null;
+  const last = justCheckedOut(state);
+  if (last === null) return null;
 
   const winner = last.playerIndex;
   const before = buildMatchView({ ...stored, match: { ...match, events: match.events.slice(0, -1) } }, players);

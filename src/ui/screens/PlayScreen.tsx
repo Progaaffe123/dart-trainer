@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeAppError, type AppError } from '../../app/appError';
-import { buildCheckoutView, buildMatchView } from '../../app/matchView';
+import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
 import type { Player, StoredMatch } from '../../app/ports';
 import { dartLabel, type Dart } from '../../core/dart';
 import type { Result } from '../../core/result';
@@ -106,7 +106,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     if (result.ok) {
       setStored(result.value);
       // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
-      setHolding(isBot && buildCheckoutView(result.value, []) !== null);
+      setHolding(isBot && isBotCheckout(result.value));
       setError(null);
       markStorageWarning(false);
       return true;
