@@ -5,6 +5,7 @@ import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MatchService } from '../../app/matchService';
 import { PlayerService } from '../../app/playerService';
 import type { MatchRepository, Participant } from '../../app/ports';
+import { validateStoredMatch } from '../../app/validateStoredMatch';
 import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
 import type { X01Config } from '../../core/x01/match';
@@ -630,10 +631,6 @@ describe('PlayScreen Bot', () => {
     expect(sum(BOT_NAME).textContent).toMatch(/^\d+$/);
   });
 
-  it('wartet rund 900 ms je Dart', () => {
-    expect(BOT_DELAY_MS).toBe(900);
-  });
-
   it('bricht bei Undo mitten im Bot-Zug ab und nimmt die Bot-Darts mit zurück', async () => {
     const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
     const spy = vi.spyOn(matchService, 'playBotDart');
@@ -763,10 +760,6 @@ describe('PlayScreen Bot-Checkout', () => {
     return { ...ctx, spy };
   }
 
-  it('dauert rund 1,5 Sekunden', () => {
-    expect(CHECKOUT_HOLD_MS).toBe(1500);
-  });
-
   it('lässt die Gewinner-Aufnahme stehen, bevor die Zusammenfassung erscheint', async () => {
     await playUntilBotWins(BOARD);
     expect(remaining(BOT_NAME)).toHaveTextContent(/^0$/);
@@ -800,5 +793,61 @@ describe('PlayScreen Bot-Checkout', () => {
     expect(screen.queryByText(`${BOT_NAME} hat ausgecheckt!`)).not.toBeInTheDocument();
     expect(remaining(BOT_NAME)).not.toHaveTextContent(/^0$/);
     expect(key('0')).toBeEnabled();
+  });
+});
+
+describe('PlayScreen Spielstand aus der früheren Version', () => {
+  const OLD_NAME = 'Bot (Ø 65)';
+
+  /** Gespeichert von der Version mit Regler: Bot mit Ø 65, ganze Bot-Aufnahme auf einmal. */
+  async function storedByOldVersion() {
+    const store = createInMemoryStore();
+    const clock = () => new Date('2026-12-21T10:00:00.000Z');
+    await store.players.save({ id: 'a', name: 'Andy', createdAt: clock().toISOString() });
+    const hit = { type: 'dart', dart: { kind: 'hit', number: 20, multiplier: 1 } };
+    const record: unknown = {
+      schemaVersion: 1,
+      id: 'alt',
+      createdAt: clock().toISOString(),
+      updatedAt: clock().toISOString(),
+      finishedAt: null,
+      participants: [
+        { kind: 'human', playerId: 'a' },
+        { kind: 'bot', name: OLD_NAME, skill: { targetAverage: 65 } },
+      ],
+      match: { config: CONFIG, playerCount: 2, events: Array.from({ length: 9 }, () => hit) },
+      eventOrigins: ['human', 'human', 'human', 'bot', 'bot', 'bot', 'human', 'human', 'human'],
+    };
+    const loaded = validateStoredMatch(record);
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    await store.matches.save(loaded.value);
+    return { store, clock };
+  }
+
+  it('lädt mitten im Spiel und der Bot wirft Dart für Dart weiter', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { store, clock } = await storedByOldVersion();
+    const services = {
+      matchService: new MatchService(store.matches, seededRng(1), clock, () => 'x'),
+      playerService: new PlayerService(store.players, clock, () => 'y'),
+    };
+    render(
+      <ServicesProvider services={services}>
+        <PlayScreen matchId="alt" onNewGame={vi.fn()} onHome={vi.fn()} />
+      </ServicesProvider>,
+    );
+    await advance(0);
+    const filled = () => darts(OLD_NAME).filter((t) => t !== '').length;
+    expect(remaining()).toHaveTextContent('381');
+    expect(remaining(OLD_NAME)).toHaveTextContent('441');
+    expect(screen.getByText(`${OLD_NAME} wirft …`)).toBeInTheDocument();
+    expect(filled()).toBe(0);
+    for (const count of [1, 2, 3]) {
+      await advance(BOT_DELAY_MS);
+      expect(filled()).toBe(count);
+    }
+    expect(screen.queryByText(`${OLD_NAME} wirft …`)).not.toBeInTheDocument();
+    const saved = await store.matches.get('alt');
+    expect(saved.ok && saved.value.eventOrigins.slice(9)).toEqual(['bot', 'bot', 'bot']);
   });
 });

@@ -1,7 +1,7 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeRepositoryContract, storedMatch } from '../testing/repositoryContract';
-import { requestPersistentStorage } from './db';
+import { DartDb, requestPersistentStorage } from './db';
 import { createDexieStore, type DexieStore } from './dexieRepositories';
 
 let counter = 0;
@@ -118,6 +118,14 @@ describe('Dexie-Repositories: Fehlerfälle', () => {
     expect(await store.matches.listFinished()).toEqual({ ok: false, error: expected });
     expect(await store.players.list()).toEqual({ ok: false, error: expected });
     expect(await store.players.save({ id: 'a', name: 'A', createdAt: 'x' })).toEqual({ ok: false, error: expected });
+  });
+});
+
+describe('Datenbankname', () => {
+  // Andys Spiele und Spieler liegen unter genau diesem IndexedDB-Namen auf seinen Geräten. Ein neuer
+  // Name (etwa beim Umbenennen der App) öffnet eine leere Datenbank: alle Daten wären scheinbar weg.
+  it('bleibt „dart-app“', () => {
+    expect(new DartDb({ indexedDB: new IDBFactory(), IDBKeyRange }).name).toBe('dart-app');
   });
 });
 
