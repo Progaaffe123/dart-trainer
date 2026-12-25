@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTarget, botDart, throwAt, validateBotSkill, type BotSkill } from './bot';
+import {
+  BOT_LEVELS,
+  botDart,
+  botSkillForLevel,
+  chooseTarget,
+  throwAt,
+  validateBotSkill,
+  type BotSkill,
+} from './bot';
 import { BOARD_ORDER, createDart, dartScore, type Dart } from './dart';
 import { seededRng } from './rng';
 import { addEvent, computeState, newMatch, type X01Config, type X01Match } from './x01/match';
@@ -42,6 +50,26 @@ describe('validateBotSkill', () => {
   it.each([5, 19.9, 110.1, 200, Number.NaN, Number.POSITIVE_INFINITY])('lehnt %s ab', (v) => {
     const r = validateBotSkill({ targetAverage: v });
     expect(r).toEqual({ ok: false, error: { code: 'INVALID_BOT_SKILL' } });
+  });
+});
+
+describe('Bot-Stufen', () => {
+  it('bietet Leicht (35), Schwer (55) und Profi (80) in dieser Reihenfolge', () => {
+    expect(BOT_LEVELS).toEqual([
+      { level: 'leicht', label: 'Leicht', targetAverage: 35 },
+      { level: 'schwer', label: 'Schwer', targetAverage: 55 },
+      { level: 'profi', label: 'Profi', targetAverage: 80 },
+    ]);
+  });
+
+  it.each([
+    ['leicht', 35],
+    ['schwer', 55],
+    ['profi', 80],
+  ] as const)('Stufe %s hat eine gültige Spielstärke mit Ziel-Average %i', (level, targetAverage) => {
+    const skill = botSkillForLevel(level);
+    expect(skill).toEqual({ targetAverage });
+    expect(validateBotSkill(skill).ok).toBe(true);
   });
 });
 

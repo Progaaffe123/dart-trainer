@@ -140,17 +140,16 @@ input[type='text'] {
   font: inherit;
 }
 
-.slider {
-  flex: 1;
-  min-height: 48px;
-  accent-color: var(--accent);
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
-.slider__value {
-  min-width: 3ch;
-  color: var(--text);
-  font-weight: 700;
-  text-align: right;
+.btn--level {
+  min-height: 72px;
+  padding: 0 6px;
+  font-size: 1.2rem;
 }
 
 .choice {

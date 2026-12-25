@@ -17,6 +17,20 @@ export interface InvalidBotSkill {
 export const MIN_BOT_AVERAGE = 20;
 export const MAX_BOT_AVERAGE = 110;
 
+export type BotLevel = 'leicht' | 'schwer' | 'profi';
+
+export const BOT_LEVELS: readonly { level: BotLevel; label: string; targetAverage: number }[] = [
+  { level: 'leicht', label: 'Leicht', targetAverage: 35 },
+  { level: 'schwer', label: 'Schwer', targetAverage: 55 },
+  { level: 'profi', label: 'Profi', targetAverage: 80 },
+];
+
+export function botSkillForLevel(level: BotLevel): BotSkill {
+  const found = BOT_LEVELS.find((l) => l.level === level);
+  if (found === undefined) throw new Error(`botSkillForLevel: unbekannte Stufe ${level}`);
+  return { targetAverage: found.targetAverage };
+}
+
 export function validateBotSkill(s: BotSkill): Result<BotSkill, InvalidBotSkill> {
   const a = s.targetAverage;
   if (!Number.isFinite(a) || a < MIN_BOT_AVERAGE || a > MAX_BOT_AVERAGE) {

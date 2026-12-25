@@ -1,14 +1,12 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { describeAppError } from '../../app/appError';
 import type { Participant, Player } from '../../app/ports';
-import { MAX_BOT_AVERAGE, MIN_BOT_AVERAGE } from '../../core/bot';
+import { BOT_LEVELS, botSkillForLevel, type BotLevel } from '../../core/bot';
 import { MAX_PLAYERS, type InMode, type OutMode, type X01Config } from '../../core/x01/config';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { useServices } from '../services';
 
 const START_SCORES = [301, 501, 701] as const;
-const BOT_STEP = 5;
-const DEFAULT_BOT_AVERAGE = 50;
 const MAX_COUNT = 20;
 
 const IN_MODES: readonly { value: InMode; label: string }[] = [
@@ -27,7 +25,7 @@ interface Entry {
   participant: Participant;
 }
 
-const botName = (average: number) => `Bot (Ø ${String(average)})`;
+const botName = (level: BotLevel) => `Bot (${BOT_LEVELS.find((l) => l.level === level)?.label ?? level})`;
 
 interface ChoiceProps<T extends string | number> {
   legend: string;
@@ -118,7 +116,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [nextKey, setNextKey] = useState(1);
   const [newPlayerName, setNewPlayerName] = useState('');
-  const [botAverage, setBotAverage] = useState(DEFAULT_BOT_AVERAGE);
+  const [botLevel, setBotLevel] = useState<BotLevel>('leicht');
   const [customBotName, setCustomBotName] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +143,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
   );
   const available = players.filter((p) => !chosenIds.has(p.id));
   const hasHuman = entries.some((e) => e.participant.kind === 'human');
-  const shownBotName = customBotName ?? botName(botAverage);
+  const shownBotName = customBotName ?? botName(botLevel);
 
   const addEntry = (label: string, participant: Participant) => {
     if (entries.length >= MAX_PLAYERS) return;
@@ -171,8 +169,8 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
   };
 
   const addBot = () => {
-    const name = shownBotName.trim() === '' ? botName(botAverage) : shownBotName.trim();
-    addEntry(name, { kind: 'bot', name, skill: { targetAverage: botAverage } });
+    const name = shownBotName.trim() === '' ? botName(botLevel) : shownBotName.trim();
+    addEntry(name, { kind: 'bot', name, skill: botSkillForLevel(botLevel) });
   };
 
   const start = async () => {
@@ -280,24 +278,21 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
         </form>
 
         <div className="stack bot-box">
-          <label className="field">
-            <span>Bot-Average</span>
-            <div className="row">
-              <input
-                type="range"
-                className="slider"
-                min={MIN_BOT_AVERAGE}
-                max={MAX_BOT_AVERAGE}
-                step={BOT_STEP}
-                value={botAverage}
-                aria-label="Bot-Average"
-                onChange={(e) => {
-                  setBotAverage(Number(e.target.value));
+          <div className="levels" role="group" aria-label="Bot-Stärke">
+            {BOT_LEVELS.map((l) => (
+              <button
+                key={l.level}
+                type="button"
+                className={l.level === botLevel ? 'btn btn--level btn--primary' : 'btn btn--level'}
+                aria-pressed={l.level === botLevel}
+                onClick={() => {
+                  setBotLevel(l.level);
                 }}
-              />
-              <output className="slider__value">{botAverage}</output>
-            </div>
-          </label>
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
           <label className="field">
             <span>Bot-Name</span>
             <input

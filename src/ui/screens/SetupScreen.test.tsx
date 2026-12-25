@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
@@ -41,27 +41,51 @@ describe('SetupScreen', () => {
     expect(screen.getByRole('radio', { name: 'Double-Out' })).toBeChecked();
     expect(screen.getByLabelText('Legs (first to)')).toHaveTextContent('1');
     expect(screen.getByLabelText('Sets (first to)')).toHaveTextContent('1');
-    const slider = screen.getByLabelText('Bot-Average');
-    expect(slider).toHaveValue('50');
-    expect(slider).toHaveAttribute('min', '20');
-    expect(slider).toHaveAttribute('max', '110');
-    expect(slider).toHaveAttribute('step', '5');
-    expect(screen.getByLabelText('Bot-Name')).toHaveValue('Bot (Ø 50)');
+    const levels = within(screen.getByRole('group', { name: 'Bot-Stärke' })).getAllByRole('button');
+    expect(levels.map((l) => l.textContent)).toEqual(['Leicht', 'Schwer', 'Profi']);
+    expect(levels.map((l) => l.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Bot-Name')).toHaveValue('Bot (Leicht)');
   });
 
-  it('aktualisiert den Standardnamen des Bots mit dem Regler', () => {
-    renderSetup();
-    fireEvent.change(screen.getByLabelText('Bot-Average'), { target: { value: '55' } });
-    expect(screen.getByLabelText('Bot-Name')).toHaveValue('Bot (Ø 55)');
+  it('aktualisiert den Standardnamen des Bots mit der Stufe', async () => {
+    const { user } = renderSetup();
+    await user.click(screen.getByRole('button', { name: 'Profi' }));
+    expect(screen.getByRole('button', { name: 'Profi' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Leicht' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText('Bot-Name')).toHaveValue('Bot (Profi)');
   });
 
-  it('behält einen selbst gewählten Bot-Namen beim Verschieben des Reglers', async () => {
+  it('behält einen selbst gewählten Bot-Namen beim Wechsel der Stufe', async () => {
     const { user } = renderSetup();
     const name = screen.getByLabelText('Bot-Name');
     await user.clear(name);
     await user.type(name, 'Roboter');
-    fireEvent.change(screen.getByLabelText('Bot-Average'), { target: { value: '55' } });
+    await user.click(screen.getByRole('button', { name: 'Schwer' }));
     expect(name).toHaveValue('Roboter');
+  });
+
+  it.each([
+    ['Leicht', 35],
+    ['Schwer', 55],
+    ['Profi', 80],
+  ])('startet den Bot der Stufe %s mit Ziel-Average %i', async (label, targetAverage) => {
+    const { user, onStarted, store } = renderSetup();
+    await user.click(screen.getByRole('button', { name: label }));
+    await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen und hinzufügen' }));
+    await screen.findByRole('button', { name: 'Andy entfernen' });
+    await user.click(screen.getByRole('button', { name: 'Spiel starten' }));
+    await waitFor(() => {
+      expect(onStarted).toHaveBeenCalled();
+    });
+    const stored = await store.matches.get('id-2');
+    expect(stored.ok && stored.value.participants[0]).toEqual({
+      kind: 'bot',
+      name: `Bot (${label})`,
+      skill: { targetAverage },
+    });
   });
 
   it('erlaubt höchstens vier Teilnehmer', async () => {
@@ -78,7 +102,7 @@ describe('SetupScreen', () => {
   it('entfernt Teilnehmer wieder', async () => {
     const { user } = renderSetup();
     await user.click(screen.getByRole('button', { name: 'Bot hinzufügen' }));
-    await user.click(screen.getByRole('button', { name: 'Bot (Ø 50) entfernen' }));
+    await user.click(screen.getByRole('button', { name: 'Bot (Leicht) entfernen' }));
     expect(screen.getByText('Mindestens ein Teilnehmer')).toBeInTheDocument();
   });
 
@@ -127,7 +151,7 @@ describe('SetupScreen', () => {
       setsToWinMatch: 1,
     });
     expect(stored.ok && stored.value.participants).toEqual([
-      { kind: 'bot', name: 'Bot (Ø 50)', skill: { targetAverage: 50 } },
+      { kind: 'bot', name: 'Bot (Leicht)', skill: { targetAverage: 35 } },
       { kind: 'human', playerId: 'id-1' },
     ]);
   });
