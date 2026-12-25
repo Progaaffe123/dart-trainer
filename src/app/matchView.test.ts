@@ -86,7 +86,6 @@ describe('buildMatchView', () => {
     expect(v.currentPlayer).toBe(0);
     expect(v.isBotTurn).toBe(false);
     expect(v.winnerIndex).toBeNull();
-    expect(v.lastVisit).toBeNull();
   });
 
   it('nennt unbekannte Spieler "Unbekannter Spieler"', async () => {
@@ -110,45 +109,6 @@ describe('buildMatchView', () => {
     const v = buildMatchView(stored, PLAYERS);
     expect(v.currentVisit).toEqual(['T20', 'MISS']);
     expect(v.dartsLeft).toBe(1);
-  });
-
-  it('merkt sich die letzte Aufnahme mit Darts, Summe und Bust', async () => {
-    const { stored } = await build([HUMAN, BOT], [d(20, 3), d(19, 3), d(18, 3)]);
-    const v = buildMatchView(stored, PLAYERS);
-    expect(v.lastVisit).toEqual({
-      playerIndex: 0,
-      labels: ['T20', 'T19', 'T18'],
-      total: 171,
-      bust: false,
-    });
-  });
-
-  it('kennzeichnet einen Bust in der letzten Aufnahme', async () => {
-    const config = { ...CONFIG, startScore: 301 as const };
-    const t20 = d(20, 3);
-    // Andy 180 (Rest 121), Bot 3x Miss, Andy T20 (61), T20 (1 = Bust bei Double-Out)
-    const { stored } = await build([HUMAN, BOT], [t20, t20, t20, MISS, MISS, MISS, t20, t20], config);
-    const v = buildMatchView(stored, PLAYERS);
-    expect(v.lastVisit).toEqual({
-      playerIndex: 0,
-      labels: ['T20', 'T20'],
-      total: 120,
-      bust: true,
-    });
-    expect(v.participants[0]?.remaining).toBe(121);
-  });
-
-  it('zeigt bei Summeneingabe die Summe ohne Darts', async () => {
-    const { stored, service } = await build([HUMAN, BOT]);
-    const r = await service.enterVisitTotal('m1', 100, 3, 0);
-    if (!r.ok) throw new Error('Summe fehlgeschlagen');
-    expect(buildMatchView(r.value, PLAYERS).lastVisit).toEqual({
-      playerIndex: 0,
-      labels: null,
-      total: 100,
-      bust: false,
-    });
-    expect(stored.match.events).toEqual([]);
   });
 
   describe('Aufnahme je Teilnehmer', () => {

@@ -28,14 +28,6 @@ export interface ParticipantView {
   dartsInLeg: number;
 }
 
-export interface LastVisitView {
-  playerIndex: number;
-  /** `null` bei Summeneingabe. */
-  labels: string[] | null;
-  total: number;
-  bust: boolean;
-}
-
 export interface MatchView {
   participants: ParticipantView[];
   currentPlayer: number;
@@ -57,7 +49,6 @@ export interface MatchView {
   minCheckoutDarts: 1 | 2 | 3 | null;
   outMode: OutMode;
   winnerIndex: number | null;
-  lastVisit: LastVisitView | null;
   configSummary: string;
   /** Sets nur anzeigen, wenn mehr als ein Set zum Sieg nötig ist. */
   showSets: boolean;
@@ -145,7 +136,6 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
   const suggestion =
     over || !doubledIn ? null : suggestCheckout(state.remaining[current] ?? 0, dartsLeft, config.outMode);
   const minCheckoutDarts = over ? null : minCheckoutDartsFromVisitStart(stored, current, state.currentVisitDarts.length);
-  const last = state.visits[state.visits.length - 1];
 
   return {
     participants: stored.participants.map((p, i) => ({
@@ -167,15 +157,6 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
     outMode: config.outMode,
     isBotTurn: !over && stored.participants[current]?.kind === 'bot',
     winnerIndex: state.winner,
-    lastVisit:
-      last === undefined
-        ? null
-        : {
-            playerIndex: last.playerIndex,
-            labels: last.darts === null ? null : last.darts.map(dartLabel),
-            total: last.total,
-            bust: last.bust,
-          },
     configSummary: summarizeConfig(config),
     showSets: config.setsToWinMatch > 1,
     stats,

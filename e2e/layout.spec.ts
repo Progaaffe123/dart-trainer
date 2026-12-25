@@ -49,16 +49,27 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
       const r = b.getBoundingClientRect();
       return { label: b.textContent, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
     });
-    const first = document.querySelector('.scoreboard__row')?.getBoundingClientRect().top ?? 0;
+    const first = document.querySelector('.play__head')?.getBoundingClientRect().top ?? 0;
     /* Höhe, um die ein Bereich intern scrollen müsste (dann wäre etwas verdeckt). */
-    const hidden = [...document.querySelectorAll('.play__board, .play__pad, .countprompt')].map(
+    const hidden = [...document.querySelectorAll('.play__board, .play__pad, .countprompt, .card')].map(
       (e) => e.scrollHeight - e.clientHeight,
     );
-    const cutNames = [...document.querySelectorAll('.scoreboard__name')]
-      .filter((e) => e.scrollWidth > e.clientWidth)
+    const cutNames = [...document.querySelectorAll('.card__name, .card__dart, .card__stats > span')]
+      .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
       .map((e) => e.textContent);
+    /* Die drei Spalten einer Karte dürfen sich nicht überlappen. */
+    const overlapping = [...document.querySelectorAll('.card')].filter((card) => {
+      const boxes = [...card.querySelectorAll('.card__remaining, .card__darts, .card__stats > span')].map((e) =>
+        e.getBoundingClientRect(),
+      );
+      const [rest, darts, ...stats] = boxes;
+      return rest === undefined || darts === undefined || rest.right > darts.left || stats.some((st) => st.left < darts.right);
+    }).length;
+    const cardHeights = [...document.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().height));
     return {
       cutNames,
+      overlapping,
+      cardHeights,
       scrollHeight: document.documentElement.scrollHeight,
       scrollWidth: document.documentElement.scrollWidth,
       innerHeight: window.innerHeight,
@@ -72,6 +83,9 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
   expect(Math.max(...layout.hidden)).toBeLessThanOrEqual(0);
   expect(layout.cutNames).toEqual([]);
+  expect(layout.overlapping).toBe(0);
+  // Gleich hohe Karten (bis auf Rundung).
+  expect(Math.max(...layout.cardHeights) - Math.min(...layout.cardHeights)).toBeLessThanOrEqual(1);
   expect(layout.first).toBeGreaterThanOrEqual(insets.top);
   expect(layout.buttons.length).toBeGreaterThan(0);
   for (const button of layout.buttons) {
@@ -105,7 +119,7 @@ for (const { name, width, height, insets } of VIEWPORTS) {
         for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Löschen' }).click();
         for (const digit of ['4', '5']) await page.getByRole('button', { name: digit, exact: true }).click();
         await page.getByRole('button', { name: 'OK' }).click();
-        await expect(page.getByTestId('last-visit')).toBeVisible();
+        await expect(page.getByLabel('Andy Summe')).toHaveText('45');
         await expectFits(page, height, insets);
       });
     }

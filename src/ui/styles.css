@@ -292,8 +292,15 @@ body:has(.play) {
 
 .play {
   --key-h: clamp(44px, 7dvh, 56px);
-  /* So viel Höhe bekommt die Eingabe im Hochformat mindestens. */
-  --pad-min: min(340px, 50dvh);
+  /* Höhe der Tastatur im Hochformat; die Karten bekommen den Rest. */
+  --pad-h: min(400px, 50dvh);
+  --card-max: 128px;
+  --card-rest: 2.2rem;
+  --card-name: 0.95rem;
+  --card-dart: 1.15rem;
+  --card-stat: 0.72rem;
+  --card-field: 2.6rem;
+  --card-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.15fr);
   flex: 1 1 0;
   height: 100vh;
   height: 100dvh;
@@ -302,19 +309,18 @@ body:has(.play) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 
 /* Notfalls (z. B. lange Fehlermeldung) scrollt nur der Spielstand, nie die Eingabe aus dem Bild. */
 .play__board {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
   overflow-y: auto;
-  padding: 2px;
 }
 
 .play__board > * {
@@ -322,15 +328,159 @@ body:has(.play) {
 }
 
 .play__pad {
-  flex: 1 0 var(--pad-min);
+  flex: 0 0 var(--pad-h);
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
 }
 
-/* Die Tasten teilen sich die übrige Höhe, statt die Seite zu verlängern. */
-.play .key {
+.play__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.play .play__summe {
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 1rem;
+}
+
+.play__status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.play__info {
+  margin: 0;
+  font-weight: 600;
+}
+
+.play__info--bot {
+  color: var(--accent);
+}
+
+/* Spielerkarten: alle gleich hoch; links Rest und Name, in der Mitte die Aufnahme, rechts die Werte. */
+.play__board > .scoreboard {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  flex: 1 1 0;
+  max-height: var(--card-max);
+  display: grid;
+  grid-template-columns: var(--card-columns);
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  line-height: 1.15;
+}
+
+.card--active {
+  background: var(--surface-2);
+  box-shadow: inset 6px 0 0 var(--accent);
+}
+
+.card__who,
+.card__visit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.card__remaining {
+  font-size: var(--card-rest);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.card__name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--card-name);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.card__name--bot {
+  color: var(--accent);
+}
+
+.card__visit {
+  align-items: stretch;
+  gap: 2px;
+}
+
+.card__darts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.card__dart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--card-field);
+  border: 1px solid #454f5e;
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: var(--card-dart);
+  font-weight: 800;
+}
+
+.card__sum {
+  min-height: 1.15em;
+  font-size: var(--card-dart);
+  font-weight: 700;
+  text-align: center;
+}
+
+.card__sum--bust {
+  color: #ff8d95;
+}
+
+.card__stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--muted);
+  font-size: var(--card-stat);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Die Tasten teilen sich die verfügbare Höhe, statt die Seite zu verlängern. */
+.play__pad .key {
+  min-height: 0;
+}
+
+.play__undo {
+  flex: none;
+  display: grid;
+  grid-auto-rows: var(--key-h);
+}
+
+.key {
   min-height: 0;
 }
 
@@ -454,6 +604,42 @@ body:has(.play) {
   color: var(--accent-text);
 }
 
+.key--double,
+.key--triple {
+  border: 2px solid currentColor;
+}
+
+/* Warme Akzentfarben; aus = dunkel mit farbiger Schrift, an = voll gefüllt mit hellem Rahmen. */
+.key--double {
+  background: #3b3016;
+  color: #ffc44d;
+}
+
+.key--triple {
+  background: #40261a;
+  color: #ff9a57;
+}
+
+.key--double[aria-pressed='true'],
+.key--triple[aria-pressed='true'] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--text);
+  color: #221300;
+}
+
+.key--double[aria-pressed='true'] {
+  background: #ffc44d;
+}
+
+.key--triple[aria-pressed='true'] {
+  background: #ff9a57;
+}
+
+.key--undo {
+  background: #b23a34;
+  color: #fff;
+}
+
 .dartpad {
   flex: 1;
   display: flex;
@@ -462,16 +648,19 @@ body:has(.play) {
   min-height: 0;
 }
 
-.dartpad__multipliers {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-
 .dartpad__numbers {
-  flex: 1;
+  flex: 3;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.dartpad__actions {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr 2fr;
   grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
@@ -546,98 +735,46 @@ body:has(.play) {
   font-weight: 600;
 }
 
-/* Hochformat mit drei oder vier Spielern: Spielstand in zwei Spalten. */
-@media (orientation: portrait) {
-  .scoreboard:has(> :nth-child(3)) {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* Schmale Spalten auf dem Handy: Name und Rest in einer Zeile, Averages darunter. */
-@media (orientation: portrait) and (max-width: 767px) {
-  .scoreboard:has(> :nth-child(3)) .scoreboard__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 6px;
-  }
-
-  .scoreboard:has(> :nth-child(3)) .scoreboard__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.85rem;
-  }
-
-  /* Der Rahmen zeigt bereits, wer am Zug ist; der Zusatz würde den Namen abschneiden. */
-  .scoreboard:has(> :nth-child(3)) .scoreboard__turn {
-    display: none;
-  }
-
-  .scoreboard:has(> :nth-child(3)) .scoreboard__row .scoreboard__remaining {
-    grid-row: span 1;
-    font-size: 1.7rem;
-  }
-
-  .scoreboard:has(> :nth-child(3)) .scoreboard__meta {
-    grid-column: 1 / -1;
-    line-height: 1.25;
-  }
-}
-
-/* Kleine Höhe (Handy): knapperer Spielstand. */
-@media (max-height: 700px), (orientation: portrait) and (max-width: 767px) {
-  .scoreboard__row {
-    padding: 4px 10px;
-  }
-
-  .scoreboard__row--active .scoreboard__remaining {
-    font-size: 2.2rem;
-  }
-
-  .scoreboard__meta,
-  .play__board .hint {
-    font-size: 0.8rem;
-  }
-
-  .play__board .play__info {
-    font-size: 0.95rem;
-  }
-}
-
-/* Querformat: Spielstand links, Eingabe rechts über die volle Höhe. */
-@media (orientation: landscape) and (min-width: 600px) {
-  .play {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    gap: 16px;
-  }
-
-  .scoreboard__row--active .scoreboard__remaining {
-    font-size: 2.6rem;
-  }
+/* Wenig Platz je Karte: drei oder vier Spieler. */
+.play:has(.card:nth-child(3)) {
+  --card-rest: 1.7rem;
+  --card-name: 0.8rem;
+  --card-dart: 0.95rem;
+  --card-stat: 0.64rem;
+  --card-field: 2rem;
 }
 
 /*
- * Sehr wenig Höhe (kleines Handy, Handy quer): knappere Abstände. Die Dart-Anzeige ist bei der
- * Summeneingabe immer leer und weicht dort den Tasten.
+ * Sehr wenig Höhe (kleines Handy, Handy quer): knappere Abstände und Karten.
  */
 @media (max-height: 700px) {
   .play {
     --key-h: 44px;
+    --pad-h: min(300px, 46dvh);
+    --card-rest: 1.7rem;
+    --card-name: 0.8rem;
+    --card-dart: 0.95rem;
+    --card-stat: 0.64rem;
+    --card-field: 1.7rem;
+  }
+
+  .play__board,
+  .play__board > .scoreboard {
+    gap: 3px;
   }
 
   .play__pad,
   .play .dartpad,
   .play .dartpad__numbers,
+  .play .dartpad__actions,
   .play .totalpad,
   .play .totalpad__keys {
     gap: 4px;
   }
 
-  .play__pad:has(.totalpad, .countprompt) .play__visit {
-    display: none;
+  .play__board .hint,
+  .play__board .play__info {
+    font-size: 0.8rem;
   }
 
   .play .totalpad__display {
@@ -655,52 +792,62 @@ body:has(.play) {
   }
 }
 
-/* Tablet: große Eingabefelder. Die Mindesthöhe hält Handys im Querformat außen vor. */
-@media (min-width: 768px) and (min-height: 600px) {
+/* Querformat: Spielstand links, Eingabe rechts über die volle Höhe. */
+@media (orientation: landscape) and (min-width: 600px) {
   .play {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+}
+
+/* Tablet: große Karten und Eingabefelder. Die Mindesthöhe hält Handys im Querformat außen vor. */
+@media (min-width: 768px) and (min-height: 600px) {
+  .play,
+  .play:has(.card:nth-child(3)) {
     --key-h: min(88px, 9dvh);
-    --pad-min: 55dvh;
+    --pad-h: 48dvh;
+    --card-max: 210px;
+    --card-rest: 4.2rem;
+    --card-name: 1.5rem;
+    --card-dart: 2.3rem;
+    --card-stat: 1.25rem;
+    --card-field: 5.5rem;
+    --card-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1.05fr);
+  }
+
+  .play:has(.card:nth-child(3)) {
+    --card-rest: 3rem;
+    --card-name: 1.15rem;
+    --card-dart: 1.7rem;
+    --card-stat: 0.95rem;
+    --card-field: 3.2rem;
   }
 
   .key {
     font-size: 2rem;
   }
 
-  .play__visit {
+  .play .play__summe {
+    min-height: 52px;
+    min-width: 140px;
     font-size: 1.3rem;
   }
 
-  .play__slot {
-    min-width: 6ch;
-  }
-
-  .play__info {
-    font-size: 1.3rem;
-  }
-
+  .play__info,
   .play .hint {
-    font-size: 1.1rem;
+    font-size: 1.2rem;
   }
 
-  .scoreboard__row {
-    padding: 10px 18px;
+  .card {
+    gap: 16px;
+    padding-inline: 20px 16px;
   }
 
-  .scoreboard__name {
-    font-size: 1.6rem;
-  }
-
-  .scoreboard__turn,
-  .scoreboard__meta {
-    font-size: 1.15rem;
-  }
-
-  .scoreboard__remaining {
-    font-size: 3rem;
-  }
-
-  .scoreboard__row--active .scoreboard__remaining {
-    font-size: 4.5rem;
+  .card--active {
+    box-shadow: inset 10px 0 0 var(--accent);
   }
 
   .totalpad__display {
@@ -724,43 +871,24 @@ body:has(.play) {
   }
 }
 
-/* Tablet hoch: Eingabe nimmt mindestens die unteren 55 % des Bildschirms ein (--pad-min). */
-@media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
-  /* Auch mit vier Spielern ohne Scrollen. */
-  .scoreboard__row {
-    padding-block: 6px;
-  }
-}
-
-/* Tablet quer: rechte Spalte ist die Eingabe über die volle Höhe, Zahlen in 5 Spalten. */
+/* Tablet quer: schmalere Kartenspalte, breite Tastatur. */
 @media (min-width: 768px) and (min-height: 600px) and (orientation: landscape) {
   .play {
-    grid-template-columns: 2fr 3fr;
-    gap: 24px;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
   }
 
-  .play__pad,
-  .dartpad,
-  .dartpad__numbers,
-  .totalpad__keys {
-    gap: 8px;
+  .play,
+  .play:has(.card:nth-child(3)) {
+    --card-rest: 3rem;
+    --card-name: 1.15rem;
+    --card-dart: 1.7rem;
+    --card-stat: 0.95rem;
+    --card-field: 4.2rem;
   }
 
-  .dartpad__numbers {
-    grid-template-columns: repeat(5, 1fr);
-  }
-
-  /* 25 (Bull) bekommt die ganze letzte Zeile. */
-  .dartpad__numbers > .key:last-child {
-    grid-column: 1 / -1;
-  }
-
-  /* Schmale linke Spalte: Averages in voller Breite unter Name und Rest. */
-  .scoreboard__remaining {
-    grid-row: span 1;
-  }
-
-  .scoreboard__meta {
-    grid-column: 1 / -1;
+  .card {
+    gap: 10px;
+    padding-inline: 16px 10px;
   }
 }

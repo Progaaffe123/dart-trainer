@@ -1,20 +1,28 @@
 import { useState } from 'react';
 import { createDart, MISS, type Dart, type Multiplier } from '../../core/dart';
+import { UndoKey } from './UndoKey';
 
 interface DartPadProps {
   disabled: boolean;
   onDart: (dart: Dart) => void;
+  undoDisabled: boolean;
+  onUndo: () => void;
 }
 
-const MULTIPLIERS: { label: 'S' | 'D' | 'T'; value: Multiplier; title: string }[] = [
-  { label: 'S', value: 1, title: 'Single' },
-  { label: 'D', value: 2, title: 'Double' },
-  { label: 'T', value: 3, title: 'Triple' },
+/** Ohne Umschalter zählt eine Zahl als Single; Double und Triple gelten nur für den nächsten Dart. */
+const TOGGLES: readonly { label: string; value: Multiplier }[] = [
+  { label: 'Double', value: 2 },
+  { label: 'Triple', value: 3 },
 ];
 const NUMBERS: readonly number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
-export function DartPad({ disabled, onDart }: DartPadProps) {
+export function DartPad({ disabled, onDart, undoDisabled, onUndo }: DartPadProps) {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
+
+  const throwDart = (dart: Dart) => {
+    setMultiplier(1);
+    onDart(dart);
+  };
 
   const throwNumber = (n: number) => {
     const dart = createDart(n, multiplier);
@@ -22,8 +30,7 @@ export function DartPad({ disabled, onDart }: DartPadProps) {
       // Unerreichbar: ungültige Felder sind deaktiviert. Programmierfehler, nicht still verschlucken.
       throw new Error(`Ungültiger Dart ${String(n)} x${String(multiplier)}`);
     }
-    setMultiplier(1);
-    onDart(dart.value);
+    throwDart(dart.value);
   };
 
   return (
@@ -43,33 +50,32 @@ export function DartPad({ disabled, onDart }: DartPadProps) {
           </button>
         ))}
       </div>
-      <div className="dartpad__multipliers" role="group" aria-label="Multiplikator">
-        {MULTIPLIERS.map((m) => (
-          <button
-            key={m.label}
-            type="button"
-            className={m.value === multiplier ? 'key key--toggle key--on' : 'key key--toggle'}
-            aria-pressed={m.value === multiplier}
-            title={m.title}
-            disabled={disabled}
-            onClick={() => {
-              setMultiplier(m.value);
-            }}
-          >
-            {m.label}
-          </button>
-        ))}
+      <div className="dartpad__actions" role="group" aria-label="Sondertasten">
         <button
           type="button"
-          className="key key--miss"
+          className="key"
           disabled={disabled}
           onClick={() => {
-            setMultiplier(1);
-            onDart(MISS);
+            throwDart(MISS);
           }}
         >
-          Miss
+          0
         </button>
+        {TOGGLES.map((t) => (
+          <button
+            key={t.label}
+            type="button"
+            className={`key key--${t.label.toLowerCase()}`}
+            aria-pressed={t.value === multiplier}
+            disabled={disabled}
+            onClick={() => {
+              setMultiplier(t.value === multiplier ? 1 : t.value);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+        <UndoKey disabled={undoDisabled} onUndo={onUndo} />
       </div>
     </div>
   );

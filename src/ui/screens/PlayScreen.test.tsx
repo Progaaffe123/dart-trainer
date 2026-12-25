@@ -20,7 +20,7 @@ const CONFIG: X01Config = {
 };
 const BOT: Participant = { kind: 'bot', name: 'Bot (Ø 60)', skill: { targetAverage: 60 } };
 
-async function setup(options: { config?: X01Config; withBot?: boolean; fakeTimers?: boolean } = {}) {
+async function setup(options: { config?: X01Config; withBot?: boolean; second?: boolean; fakeTimers?: boolean } = {}) {
   if (options.fakeTimers === true) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // Testing Library erkennt Fake-Timer nur über ein `jest`-Objekt und blockiert sonst in `waitFor`/`user.click`.
@@ -45,6 +45,11 @@ async function setup(options: { config?: X01Config; withBot?: boolean; fakeTimer
   const andy = await playerService.create('Andy');
   if (!andy.ok) throw new Error('Spieler konnte nicht angelegt werden');
   const participants: Participant[] = [{ kind: 'human', playerId: andy.value.id }];
+  if (options.second === true) {
+    const ben = await playerService.create('Ben');
+    if (!ben.ok) throw new Error('Spieler konnte nicht angelegt werden');
+    participants.push({ kind: 'human', playerId: ben.value.id });
+  }
   if (options.withBot === true) participants.push(BOT);
   const started = await matchService.start(options.config ?? CONFIG, participants);
   if (!started.ok) throw new Error('Spiel konnte nicht gestartet werden');
@@ -65,6 +70,11 @@ async function setup(options: { config?: X01Config; withBot?: boolean; fakeTimer
 
 const remaining = (name = 'Andy') => screen.getByLabelText(`${name} Rest`);
 const key = (name: string) => screen.getByRole('button', { name });
+/** Die drei Dart-Felder auf der Karte eines Teilnehmers. */
+const darts = (name = 'Andy') =>
+  Array.from(screen.getByLabelText(`${name} Darts`).children, (c) => c.textContent);
+const sum = (name = 'Andy') => screen.getByLabelText(`${name} Summe`);
+const card = (name = 'Andy') => remaining(name).closest('li');
 
 afterEach(() => {
   vi.useRealTimers();
@@ -78,43 +88,63 @@ describe('PlayScreen Dart-Eingabe', () => {
     expect(screen.getByText('501 · Double-Out · First to 1 Leg')).toBeInTheDocument();
   });
 
-  it('T dann 20 reduziert den Rest um 60 und springt auf S zurück', async () => {
+  it('Triple dann 20 reduziert den Rest um 60; danach zählt eine Zahl wieder als Single', async () => {
     const { user } = await setup();
-    await user.click(key('T'));
+    await user.click(key('Triple'));
+    expect(key('Triple')).toHaveAttribute('aria-pressed', 'true');
     await user.click(key('20'));
     expect(remaining()).toHaveTextContent('441');
-    expect(key('S')).toHaveAttribute('aria-pressed', 'true');
+    expect(key('Triple')).toHaveAttribute('aria-pressed', 'false');
     await user.click(key('20'));
     expect(remaining()).toHaveTextContent('421');
   });
 
+  it('Double und Triple lassen sich wieder abwählen und direkt wechseln', async () => {
+    const { user } = await setup();
+    await user.click(key('Double'));
+    await user.click(key('Double'));
+    expect(key('Double')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(key('Double'));
+    await user.click(key('Triple'));
+    expect(key('Double')).toHaveAttribute('aria-pressed', 'false');
+    expect(key('Triple')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(key('Triple'));
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent('481');
+  });
+
   it('T25 ist nicht wählbar', async () => {
     const { user } = await setup();
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     expect(key('25')).toBeDisabled();
-    await user.click(key('D'));
+    await user.click(key('Double'));
     expect(key('25')).toBeEnabled();
   });
 
-  it('zeigt S / D / T / Miss unter den Zahlen, direkt über Summe und Rückgängig', async () => {
+  it('hat keine Single-Taste; die letzte Zeile ist 0, Double, Triple, Rückgängig', async () => {
     await setup();
-    const below = (first: HTMLElement, second: HTMLElement) =>
-      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const multipliers = screen.getByRole('group', { name: 'Multiplikator' });
-    expect(below(screen.getByRole('group', { name: 'Zahlen' }), multipliers)).toBe(true);
-    expect(below(multipliers, screen.getByRole('switch', { name: 'Summe' }))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'S' })).not.toBeInTheDocument();
+    const numbers = screen.getByRole('group', { name: 'Zahlen' });
+    expect(within(numbers).getAllByRole('button').map((b) => b.textContent)).toEqual(
+      [...Array.from({ length: 20 }, (_, i) => String(i + 1)), '25'],
+    );
+    const last = screen.getByRole('group', { name: 'Sondertasten' });
+    expect(within(last).getAllByRole('button').map((b) => b.textContent)).toEqual(['0', 'Double', 'Triple', '↶']);
+    expect(Boolean(numbers.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
-  it('Miss zählt als Dart ohne Punkte', async () => {
+  it('0 zählt als Dart ohne Punkte und setzt Double zurück', async () => {
     const { user } = await setup();
-    await user.click(key('Miss'));
+    await user.click(key('Double'));
+    await user.click(key('0'));
     expect(remaining()).toHaveTextContent('501');
-    expect(screen.getByLabelText('Aufnahme')).toHaveTextContent('MISS');
+    expect(darts()).toEqual(['0', '', '']);
+    expect(key('Double')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('Undo stellt den Rest wieder her', async () => {
     const { user } = await setup();
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     await user.click(key('20'));
     await user.click(key('Rückgängig'));
     expect(remaining()).toHaveTextContent('501');
@@ -123,7 +153,7 @@ describe('PlayScreen Dart-Eingabe', () => {
   it('zeigt den Checkout-Vorschlag für den aktiven Spieler', async () => {
     const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
     for (let i = 0; i < 3; i++) {
-      await user.click(key('T'));
+      await user.click(key('Triple'));
       await user.click(key('20'));
     }
     expect(remaining()).toHaveTextContent('121');
@@ -131,16 +161,82 @@ describe('PlayScreen Dart-Eingabe', () => {
   });
 });
 
-describe('PlayScreen Ø bis 100 im Spielstand', () => {
-  it('zeigt ohne passende Aufnahme einen Strich und danach den Wert', async () => {
-    const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
-    const board = screen.getByRole('list', { name: 'Spielstand' });
-    expect(board).toHaveTextContent('Ø 0.0 · Ø bis 100: — · Legs 0');
+describe('PlayScreen Spielerkarten', () => {
+  const t20Visit = async (user: ReturnType<typeof userEvent.setup>) => {
     for (let i = 0; i < 3; i++) {
-      await user.click(key('T'));
+      await user.click(key('Triple'));
       await user.click(key('20'));
     }
-    expect(board).toHaveTextContent('Ø 180.0 · Ø bis 100: 180.0 · Legs 0');
+  };
+
+  it('zeigt Legs, Darts im Leg und beide Averages; Sets nur beim Satzspiel', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
+    expect(card()).toHaveTextContent('Legs 0Darts 0Ø 0.0Ø bis 100 —');
+    expect(card()).not.toHaveTextContent('Sets');
+    await t20Visit(user);
+    expect(card()).toHaveTextContent('Legs 0Darts 3Ø 180.0Ø bis 100 180.0');
+  });
+
+  it('zeigt beim Satzspiel die Sets', async () => {
+    await setup({ config: { ...CONFIG, setsToWinMatch: 2 } });
+    expect(card()).toHaveTextContent('Sets 0');
+  });
+
+  it('markiert den aktiven Spieler und die Bot-Namen', async () => {
+    await setup({ withBot: true });
+    expect(card()).toHaveAttribute('aria-current', 'true');
+    expect(card('Bot (Ø 60)')).not.toHaveAttribute('aria-current');
+    expect(screen.getByText('Bot (Ø 60)')).toHaveClass('card__name--bot');
+    expect(screen.getByText('Andy')).not.toHaveClass('card__name--bot');
+  });
+
+  it('füllt die Dart-Felder der laufenden Aufnahme mit Summe', async () => {
+    const { user } = await setup();
+    expect(darts()).toEqual(['', '', '']);
+    await user.click(key('Triple'));
+    await user.click(key('20'));
+    await user.click(key('Double'));
+    await user.click(key('16'));
+    expect(darts()).toEqual(['T20', 'D16', '']);
+    expect(sum()).toHaveTextContent('92');
+  });
+
+  it('lässt die Aufnahme stehen, solange der andere Spieler dran ist, und zeigt Bust', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301 }, second: true });
+    await t20Visit(user);
+    expect(darts()).toEqual(['T20', 'T20', 'T20']);
+    expect(sum()).toHaveTextContent('180');
+    for (let i = 0; i < 3; i++) await user.click(key('0'));
+    expect(darts()).toEqual(['', '', '']);
+    expect(darts('Ben')).toEqual(['0', '0', '0']);
+    for (let i = 0; i < 2; i++) {
+      await user.click(key('Triple'));
+      await user.click(key('20'));
+    }
+    expect(sum()).toHaveTextContent('Bust');
+    expect(card()).toHaveTextContent('121');
+  });
+
+  it('zeigt bei Summeneingabe die Summe und Striche in den Feldern', async () => {
+    const { user } = await setup({ second: true });
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    for (const d of '100') await user.click(key(d));
+    await user.click(key('OK'));
+    expect(darts()).toEqual(['–', '–', '–']);
+    expect(sum()).toHaveTextContent('100');
+  });
+
+  it('bietet Rückgängig auch bei der Summeneingabe und der Dart-Abfrage', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301 } });
+    await user.click(screen.getByRole('switch', { name: 'Summe' }));
+    for (const d of '180') await user.click(key(d));
+    await user.click(key('OK'));
+    for (const d of '60') await user.click(key(d));
+    await user.click(key('OK'));
+    expect(screen.getByRole('button', { name: 'Bestätigen' })).toBeInTheDocument();
+    await user.click(key('Rückgängig'));
+    expect(remaining()).toHaveTextContent('301');
+    expect(screen.queryByRole('button', { name: 'Bestätigen' })).not.toBeInTheDocument();
   });
 });
 
@@ -314,12 +410,12 @@ describe('PlayScreen Zusammenfassung', () => {
   it('zeigt nach dem Checkout Sieger, Statistik und Navigation', async () => {
     const { user, onNewGame, onHome } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single' } });
     for (let i = 0; i < 3; i++) {
-      await user.click(key('T'));
+      await user.click(key('Triple'));
       await user.click(key('20'));
     }
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     await user.click(key('20'));
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     await user.click(key('19'));
     await user.click(key('4'));
     expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
@@ -337,16 +433,16 @@ describe('PlayScreen Zusammenfassung', () => {
   it('zeigt die Zeile "Ø bis 100" direkt unter dem 3-Dart-Ø', async () => {
     const { user } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single' } });
     for (let i = 0; i < 3; i++) {
-      await user.click(key('T'));
+      await user.click(key('Triple'));
       await user.click(key('20'));
     }
     // Rest 121: S20 S1 Miss -> 100, danach T20 D20 zum Checkout (beginnt bei 100, zählt nicht)
     await user.click(key('20'));
     await user.click(key('1'));
-    await user.click(key('Miss'));
-    await user.click(key('T'));
+    await user.click(key('0'));
+    await user.click(key('Triple'));
     await user.click(key('20'));
-    await user.click(key('D'));
+    await user.click(key('Double'));
     await user.click(key('20'));
     expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
     const rows = within(screen.getByRole('table')).getAllByRole('row');
@@ -357,12 +453,12 @@ describe('PlayScreen Zusammenfassung', () => {
   it('erlaubt, den letzten Wurf zurückzunehmen', async () => {
     const { user } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single' } });
     for (let i = 0; i < 3; i++) {
-      await user.click(key('T'));
+      await user.click(key('Triple'));
       await user.click(key('20'));
     }
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     await user.click(key('20'));
-    await user.click(key('T'));
+    await user.click(key('Triple'));
     await user.click(key('19'));
     await user.click(key('4'));
     await user.click(await screen.findByRole('button', { name: 'Letzten Wurf zurücknehmen' }));
@@ -500,14 +596,14 @@ describe('PlayScreen Bot', () => {
     }
   }
 
-  it('spielt nach der Wartezeit automatisch und zeigt die letzte Aufnahme', async () => {
+  it('spielt nach der Wartezeit automatisch und zeigt die Aufnahme auf der Bot-Karte', async () => {
     const { user } = await setup({ withBot: true, fakeTimers: true });
     await humanVisit(user);
     expect(screen.getByText('Bot (Ø 60) wirft …')).toBeInTheDocument();
     expect(key('20')).toBeDisabled();
     await advance(700);
     expect(screen.queryByText('Bot (Ø 60) wirft …')).not.toBeInTheDocument();
-    expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
+    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
     expect(key('20')).toBeEnabled();
   });
 
@@ -525,7 +621,7 @@ describe('PlayScreen Bot', () => {
     await advance(700);
     expect(spy).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
+    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
   });
 
   it('wiederholt eine ausnahmeauslösende Bot-Operation nicht endlos und versucht nach dem Schließen genau einmal erneut', async () => {
@@ -560,7 +656,7 @@ describe('PlayScreen Bot', () => {
     expect(remaining()).toHaveTextContent('441');
     await advance(700);
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('last-visit')).toHaveTextContent('Bot (Ø 60)');
+    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
     expect(key('20')).toBeEnabled();
   });
 

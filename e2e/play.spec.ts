@@ -21,7 +21,7 @@ async function throwTriple20Visit(page: Page): Promise<void> {
   const andy = page.getByRole('listitem').filter({ hasText: 'Andy' });
   await expect(andy).toHaveAttribute('aria-current', 'true');
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: 'T', exact: true }).click();
+    await page.getByRole('button', { name: 'Triple', exact: true }).click();
     await page.getByRole('button', { name: '20', exact: true }).click();
   }
 }
