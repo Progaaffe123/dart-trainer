@@ -298,7 +298,7 @@ body:has(.play) {
   --card-rest: 2.2rem;
   --card-name: 0.95rem;
   --card-dart: 1.15rem;
-  --card-stat: 0.72rem;
+  --card-stat: 0.8125rem;
   --card-field: 2.6rem;
   --card-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.15fr);
   flex: 1 1 0;
@@ -740,7 +740,6 @@ body:has(.play) {
   --card-rest: 1.7rem;
   --card-name: 0.8rem;
   --card-dart: 0.95rem;
-  --card-stat: 0.64rem;
   --card-field: 2rem;
 }
 
@@ -750,11 +749,10 @@ body:has(.play) {
 @media (max-height: 700px) {
   .play {
     --key-h: 44px;
-    --pad-h: min(300px, 46dvh);
+    --pad-h: min(290px, 46dvh);
     --card-rest: 1.7rem;
     --card-name: 0.8rem;
     --card-dart: 0.95rem;
-    --card-stat: 0.64rem;
     --card-field: 1.7rem;
   }
 
@@ -789,6 +787,42 @@ body:has(.play) {
   .play .countprompt {
     gap: 4px;
     padding: 6px;
+  }
+}
+
+/* Handy: die Werte stehen lesbar in einer eigenen Zeile unter Rest und Darts. */
+@media (orientation: portrait) and (max-width: 767px), (max-height: 599px) {
+  .card {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.6fr);
+    align-content: center;
+    row-gap: 0;
+  }
+
+  .card__stats {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 6px;
+  }
+
+  /* Bei drei oder vier Spielern steht die Summe neben den Darts, das spart Höhe. */
+  .play:has(.card:nth-child(3)) .card {
+    padding-block: 2px;
+  }
+
+  .play:has(.card:nth-child(3)) .card__visit {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .play:has(.card:nth-child(3)) .card__darts {
+    flex: 1;
+  }
+
+  .play:has(.card:nth-child(3)) .card__sum {
+    min-width: 4ch;
   }
 }
 

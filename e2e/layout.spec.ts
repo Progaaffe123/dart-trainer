@@ -21,6 +21,8 @@ const VIEWPORTS = [
 
 /** Kleinste noch gut tippbare Kantenlänge. */
 const MIN_TOUCH = 40;
+/** Kleinste gut lesbare Schrift für die Werte auf den Karten. */
+const MIN_STAT_FONT = 13;
 
 async function simulateSafeArea(page: Page, insets: Insets): Promise<void> {
   const session = await page.context().newCDPSession(page);
@@ -35,6 +37,8 @@ async function addPlayer(page: Page): Promise<void> {
 
 async function startMatch(page: Page, bots: number): Promise<void> {
   await addPlayer(page);
+  // Satzspiel: die Karten zeigen dann zusätzlich „Sets“.
+  if (bots > 1) await page.getByRole('button', { name: 'Sets erhöhen' }).click();
   // „Schwer“ ist der längste Stufenname.
   await page.getByRole('button', { name: 'Schwer' }).click();
   for (let i = 0; i < bots; i++) await page.getByRole('button', { name: 'Bot hinzufügen' }).click();
@@ -57,19 +61,26 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
     const cutNames = [...document.querySelectorAll('.card__name, .card__dart, .card__stats > span')]
       .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
       .map((e) => e.textContent);
-    /* Die drei Spalten einer Karte dürfen sich nicht überlappen. */
+    /* Werte, Rest, Name und Dart-Felder einer Karte dürfen sich nicht überlappen. */
     const overlapping = [...document.querySelectorAll('.card')].filter((card) => {
-      const boxes = [...card.querySelectorAll('.card__remaining, .card__darts, .card__stats > span')].map((e) =>
-        e.getBoundingClientRect(),
+      const boxes = [...card.querySelectorAll('.card__who > span, .card__darts, .card__sum, .card__stats > span')].map(
+        (e) => e.getBoundingClientRect(),
       );
-      const [rest, darts, ...stats] = boxes;
-      return rest === undefined || darts === undefined || rest.right > darts.left || stats.some((st) => st.left < darts.right);
+      return boxes.some((x, i) =>
+        boxes.slice(i + 1).some(
+          (y) => x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5,
+        ),
+      );
     }).length;
+    const statFont = Math.min(
+      ...[...document.querySelectorAll('.card__stats > span')].map((e) => parseFloat(getComputedStyle(e).fontSize)),
+    );
     const cardHeights = [...document.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().height));
     return {
       cutNames,
       overlapping,
       cardHeights,
+      statFont,
       scrollHeight: document.documentElement.scrollHeight,
       scrollWidth: document.documentElement.scrollWidth,
       innerHeight: window.innerHeight,
@@ -84,6 +95,7 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
   expect(Math.max(...layout.hidden)).toBeLessThanOrEqual(0);
   expect(layout.cutNames).toEqual([]);
   expect(layout.overlapping).toBe(0);
+  expect(layout.statFont).toBeGreaterThanOrEqual(MIN_STAT_FONT);
   // Gleich hohe Karten (bis auf Rundung).
   expect(Math.max(...layout.cardHeights) - Math.min(...layout.cardHeights)).toBeLessThanOrEqual(1);
   expect(layout.first).toBeGreaterThanOrEqual(insets.top);
