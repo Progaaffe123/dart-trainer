@@ -4,7 +4,7 @@ import { seededRng } from '../core/rng';
 import type { X01Config } from '../core/x01/match';
 import { createInMemoryStore } from './inMemoryRepositories';
 import { MatchService } from './matchService';
-import { buildMatchView } from './matchView';
+import { buildCheckoutView, buildMatchView } from './matchView';
 import type { Participant, Player, StoredMatch } from './ports';
 
 const CONFIG: X01Config = {
@@ -166,6 +166,54 @@ describe('buildMatchView', () => {
       const { stored } = await build([HUMAN, BOT], darts, config);
       expect(visits(stored).map((p) => p.dartsInLeg)).toEqual([0, 0]);
       expect(visits(stored)[0]?.visitDarts).toEqual(['T20', 'T19', 'S4']);
+    });
+  });
+
+  describe('buildCheckoutView', () => {
+    const t20 = d(20, 3);
+    const config: X01Config = { ...CONFIG, startScore: 301, outMode: 'single', legsToWinSet: 2 };
+    // Andy 180 (Rest 121), Ben 3x Miss, Andy T20 T19 S4 (Leg gewonnen).
+    const legWon = [t20, t20, t20, MISS, MISS, MISS, t20, d(19, 3), d(4, 1)];
+
+    it('ist null, wenn zuletzt nicht ausgecheckt wurde', async () => {
+      for (const darts of [[], [t20], [t20, t20, t20], [...legWon, t20]]) {
+        const { stored } = await build([HUMAN, BOT], darts, config);
+        expect(buildCheckoutView(stored, PLAYERS)).toBeNull();
+      }
+    });
+
+    it('zeigt den Stand beim Leg-Gewinn, bevor das nächste Leg beginnt', async () => {
+      const { stored } = await build([HUMAN, BOT], legWon, config);
+      const v = buildCheckoutView(stored, PLAYERS);
+      expect(v?.participants[0]).toMatchObject({
+        remaining: 0,
+        visitDarts: ['T20', 'T19', 'S4'],
+        visitSum: 121,
+        visitBust: false,
+        dartsInLeg: 6,
+        legsWon: 1,
+      });
+      expect(v?.participants[1]).toMatchObject({ remaining: 301, visitDarts: ['0', '0', '0'], dartsInLeg: 3 });
+      expect(v).toMatchObject({ currentPlayer: 0, isBotTurn: false, winnerIndex: null, checkout: null, currentVisit: [] });
+    });
+
+    it('zeigt beim Spielgewinn die Gewinner-Aufnahme statt der Zusammenfassung', async () => {
+      const { stored } = await build([HUMAN, BOT], legWon, { ...config, legsToWinSet: 1 });
+      const v = buildCheckoutView(stored, PLAYERS);
+      expect(v?.winnerIndex).toBeNull();
+      expect(v?.participants[0]).toMatchObject({ remaining: 0, visitSum: 121 });
+    });
+
+    it('zeigt auch einen Checkout per Summeneingabe', async () => {
+      const { service } = await build([HUMAN], [t20, t20, t20], config);
+      const r = await service.enterVisitTotal('m1', 121, 3, 0);
+      if (!r.ok) throw new Error('Summe fehlgeschlagen');
+      expect(buildCheckoutView(r.value, PLAYERS)?.participants[0]).toMatchObject({
+        remaining: 0,
+        visitDarts: [],
+        visitSum: 121,
+        dartsInLeg: 6,
+      });
     });
   });
 

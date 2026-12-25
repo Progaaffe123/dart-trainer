@@ -162,3 +162,54 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
     stats,
   };
 }
+
+/**
+ * Momentaufnahme direkt nach einem Checkout: die Gewinner-Aufnahme bleibt mit Rest 0 sichtbar,
+ * obwohl der Spielzustand schon beim nächsten Leg bzw. beim Spielende ist. `null`, wenn das
+ * letzte Ereignis kein Checkout war.
+ */
+export function buildCheckoutView(stored: StoredMatch, players: Player[]): MatchView | null {
+  const { match } = stored;
+  const state = computeState(match);
+  const last = state.visits[state.visits.length - 1];
+  if (last?.checkout !== true || state.currentVisitDarts.length > 0) return null;
+
+  const winner = last.playerIndex;
+  const before = buildMatchView({ ...stored, match: { ...match, events: match.events.slice(0, -1) } }, players);
+  const after = buildMatchView(stored, players);
+  const dartsInLeg = state.visits
+    .filter((v) => v.playerIndex === winner && v.set === last.set && v.leg === last.leg)
+    .reduce((sum, v) => sum + v.dartsThrown, 0);
+
+  return {
+    ...before,
+    // Averages, Legs, Sets und Statistik zählen den Checkout bereits mit.
+    participants: after.participants.map((p, i) => {
+      const earlier = before.participants[i] ?? p;
+      const shown =
+        i === winner
+          ? {
+              remaining: 0,
+              visitDarts: last.darts?.map(visitLabel) ?? [],
+              visitSum: last.total,
+              visitBust: false,
+              dartsInLeg,
+            }
+          : {
+              remaining: earlier.remaining,
+              visitDarts: earlier.visitDarts,
+              visitSum: earlier.visitSum,
+              visitBust: earlier.visitBust,
+              dartsInLeg: earlier.dartsInLeg,
+            };
+      return { ...p, ...shown };
+    }),
+    currentVisit: [],
+    checkout: null,
+    canFinish: false,
+    minCheckoutDarts: null,
+    isBotTurn: false,
+    winnerIndex: null,
+    stats: after.stats,
+  };
+}
