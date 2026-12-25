@@ -107,6 +107,22 @@ export class MatchService {
     });
   }
 
+  /** Wirft genau einen Dart für den Bot am Zug und speichert ihn. */
+  playBotDart(id: string): AppResult<StoredMatch> {
+    return this.enqueue(async () => {
+      const loaded = await this.loadRaw(id);
+      if (!loaded.ok) return loaded;
+      const stored = loaded.value;
+      const state = computeState(stored.match);
+      const participant = stored.participants[state.currentPlayer];
+      if (state.winner !== null || participant?.kind !== 'bot') return err({ code: 'NOT_BOT_TURN' });
+      const dart = botDart(state, state.currentPlayer, stored.match.config, participant.skill, this.rng);
+      const added = addEvent(stored.match, { type: 'dart', dart });
+      if (!added.ok) return err({ code: 'GAME', error: added.error });
+      return this.persist(this.withMatch(stored, added.value, [...stored.eventOrigins, 'bot']));
+    });
+  }
+
   /** Wirft alle Darts der aktuellen Bot-Aufnahme (höchstens 3) und speichert danach einmal. */
   playBotVisit(id: string): AppResult<StoredMatch> {
     return this.enqueue(async () => {

@@ -204,6 +204,96 @@ describe('enterVisitTotal', () => {
   });
 });
 
+describe('playBotDart', () => {
+  /** Wirft Bot-Darts, bis der Bot nicht mehr am Zug ist. */
+  async function botVisit(service: MatchService): Promise<StoredMatch> {
+    let r = unwrap(await service.playBotDart('m1'));
+    for (let i = 0; i < 2 && computeState(r.match).currentVisitDarts.length > 0; i++) {
+      r = unwrap(await service.playBotDart('m1'));
+    }
+    return r;
+  }
+
+  it('lehnt ab, wenn ein Mensch am Zug ist', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    expect(expectError(await service.playBotDart('m1'))).toEqual({ code: 'NOT_BOT_TURN' });
+  });
+
+  it('lehnt ab, wenn das Match beendet ist', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT], { ...CONFIG, startScore: 301, outMode: 'single' });
+    unwrap(await service.enterVisitTotal('m1', 180, 3, 0));
+    await botVisit(service);
+    unwrap(await service.enterVisitTotal('m1', 121, 3, 1));
+    expect(expectError(await service.playBotDart('m1'))).toEqual({ code: 'NOT_BOT_TURN' });
+  });
+
+  it('meldet ein unbekanntes Match', async () => {
+    const { service } = setup();
+    expect(expectError(await service.playBotDart('fehlt')).code).toBe('STORAGE');
+  });
+
+  it('wirft genau einen Dart, speichert ihn mit Ursprung bot und gibt das Match zurück', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    const r = unwrap(await service.playBotDart('m1'));
+    expect(r.match.events).toHaveLength(2);
+    expect(r.eventOrigins).toEqual(['human', 'bot']);
+    expect(computeState(r.match).currentVisitDarts).toHaveLength(1);
+    expect(computeState(r.match).currentPlayer).toBe(1);
+    expect(unwrap(await store.get('m1'))).toEqual(r);
+  });
+
+  it('gibt nach dem dritten Dart den Zug weiter', async () => {
+    const { service } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    const r = await botVisit(service);
+    expect(r.eventOrigins).toEqual(['human', 'bot', 'bot', 'bot']);
+    expect(computeState(r.match).currentPlayer).toBe(0);
+    expect(expectError(await service.playBotDart('m1')).code).toBe('NOT_BOT_TURN');
+  });
+
+  it('Speicherfehler lässt das Repo unverändert', async () => {
+    let failing = false;
+    const { service, store } = setup((r) => ({
+      ...r,
+      save: (m) => (failing ? Promise.resolve(err<StorageError>({ code: 'UNKNOWN', message: 'kaputt' })) : r.save(m)),
+    }));
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    failing = true;
+    expect(expectError(await service.playBotDart('m1')).code).toBe('STORAGE');
+    expect(unwrap(await store.get('m1')).match.events).toHaveLength(1);
+  });
+
+  it('setzt finishedAt beim Matchende', async () => {
+    const { service } = setup();
+    await startMatch(service, [BOT], { ...CONFIG, startScore: 301, outMode: 'single' });
+    let r = unwrap(await service.playBotDart('m1'));
+    for (let i = 0; i < 600 && r.finishedAt === null; i++) {
+      r = unwrap(await service.playBotDart('m1'));
+    }
+    expect(r.finishedAt).not.toBeNull();
+    expect(computeState(r.match).winner).toBe(0);
+  });
+
+  it('Undo in einer halb geworfenen Bot-Aufnahme entfernt die Bot-Darts und die letzte menschliche Eingabe', async () => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    for (let i = 0; i < 3; i++) unwrap(await service.throwDart('m1', d(20, 1)));
+    unwrap(await service.playBotDart('m1'));
+    unwrap(await service.playBotDart('m1'));
+    const r = unwrap(await service.undo('m1'));
+    expect(r.eventOrigins).toEqual(['human', 'human']);
+    expect(r.match.events).toHaveLength(2);
+    expect(computeState(r.match).currentPlayer).toBe(0);
+    expect(unwrap(await store.get('m1'))).toEqual(r);
+  });
+});
+
 describe('playBotVisit', () => {
   it('lehnt ab, wenn ein Mensch am Zug ist', async () => {
     const { service } = setup();
