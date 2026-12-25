@@ -142,25 +142,26 @@ interface Accuracy {
   tripleToSingle: number;
   /** Trefferquote aufs Doppel. */
   double: number;
+  /** Trefferquote aufs Bull (Doppel-Bull), unabhängig von den Doppelfeldern. */
+  bull: number;
   /** Trefferquote auf ein Single. */
   single: number;
 }
 
 /** Stützstellen nach Ziel-Average, aufsteigend; per Simulation von 501-Double-Out-Legs kalibriert. */
 const CALIBRATION: readonly (Accuracy & { average: number })[] = [
-  { average: 20, triple: 0.02, tripleToSingle: 0.23, double: 0.07, single: 0.45 },
-  { average: 35, triple: 0.05, tripleToSingle: 0.5, double: 0.12, single: 0.6 },
-  { average: 55, triple: 0.12, tripleToSingle: 0.72, double: 0.2, single: 0.74 },
-  { average: 80, triple: 0.3, tripleToSingle: 0.65, double: 0.32, single: 0.85 },
-  { average: 110, triple: 0.6, tripleToSingle: 0.3, double: 0.5, single: 0.95 },
+  { average: 20, triple: 0.02, tripleToSingle: 0.25, double: 0.06, bull: 0.02, single: 0.45 },
+  { average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6 },
+  { average: 55, triple: 0.12, tripleToSingle: 0.68, double: 0.22, bull: 0.08, single: 0.74 },
+  { average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85 },
+  { average: 110, triple: 0.6, tripleToSingle: 0.25, double: 0.55, bull: 0.25, single: 0.95 },
 ];
 
 /** Sehr seltener Ausreißer vom Triple in den Doppelring derselben Zahl. */
 const TRIPLE_TO_DOUBLE = 0.004;
 /** Nachbar-Triple, relativ zur eigenen Triple-Quote. */
 const NEIGHBOUR_TRIPLE_FACTOR = 0.15;
-/** Bull ist kleiner als ein Doppelfeld, die 25 größer, aber rund statt Segment. */
-const BULL_FACTOR = 0.7;
+/** Die 25 ist größer als ein Doppelfeld, aber rund statt Segment. */
 const OUTER_BULL_FACTOR = 0.6;
 
 function accuracy({ targetAverage }: BotSkill): Accuracy {
@@ -172,7 +173,13 @@ function accuracy({ targetAverage }: BotSkill): Accuracy {
   const hi = at(CALIBRATION, upper);
   const share = (average - lo.average) / (hi.average - lo.average);
   const mix = (key: keyof Accuracy): number => lo[key] + (hi[key] - lo[key]) * share;
-  return { triple: mix('triple'), tripleToSingle: mix('tripleToSingle'), double: mix('double'), single: mix('single') };
+  return {
+    triple: mix('triple'),
+    tripleToSingle: mix('tripleToSingle'),
+    double: mix('double'),
+    bull: mix('bull'),
+    single: mix('single'),
+  };
 }
 
 function throwAtTriple(number: number, acc: Accuracy, rng: Rng): Dart {
@@ -205,7 +212,7 @@ function missSingle(number: number, rng: Rng): Dart {
 
 function throwAtBull(multiplier: Multiplier, acc: Accuracy, rng: Rng): Dart {
   if (multiplier === 2) {
-    if (rng() < acc.double * BULL_FACTOR) return hit(BULL, 2);
+    if (rng() < acc.bull) return hit(BULL, 2);
     return rng() < 0.35 ? hit(BULL, 1) : randomSingle(rng);
   }
   if (rng() < acc.single * OUTER_BULL_FACTOR) return hit(BULL, 1);

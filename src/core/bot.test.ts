@@ -234,6 +234,26 @@ describe('Streumodell', () => {
     });
   });
 
+  describe.each([
+    { level: 'leicht', double: [0.08, 0.13], bull: [0.02, 0.05] },
+    { level: 'schwer', double: [0.18, 0.26], bull: [0.06, 0.1] },
+    { level: 'profi', double: [0.34, 0.42], bull: [0.12, 0.18] },
+  ] as const)('Stufe $level auf Doppel und Bull', ({ level, double, bull }) => {
+    const { targetAverage } = botSkillForLevel(level);
+
+    it.each([20, 16])('trifft D%i im vorgesehenen Bereich', (number) => {
+      const rate = share(distribution(d(number, 2), targetAverage, 105), `D${String(number)}`);
+      expect(rate).toBeGreaterThanOrEqual(double[0]);
+      expect(rate).toBeLessThanOrEqual(double[1]);
+    });
+
+    it('trifft Bull im vorgesehenen Bereich', () => {
+      const rate = share(distribution(d(25, 2), targetAverage, 106), 'BULL');
+      expect(rate).toBeGreaterThanOrEqual(bull[0]);
+      expect(rate).toBeLessThanOrEqual(bull[1]);
+    });
+  });
+
   it.each([20, 35, 55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
     for (const number of [20, 19, 3]) {
       expect(share(distribution(d(number, 3), average, 102), 'MISS')).toBe(0);
