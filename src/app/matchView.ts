@@ -1,7 +1,7 @@
-import { dartLabel } from '../core/dart';
+import { dartLabel, dartScore, type Dart } from '../core/dart';
 import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
 import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
-import { computeState, type OutMode, type X01Config } from '../core/x01/match';
+import { computeState, type OutMode, type X01Config, type X01State } from '../core/x01/match';
 import type { Participant, Player, StoredMatch } from './ports';
 
 export const UNKNOWN_PLAYER_NAME = 'Unbekannter Spieler';
@@ -16,6 +16,16 @@ export interface ParticipantView {
   /** Ungerundeter Ø bis 100; `null` ohne Aufnahme über 100 Rest. */
   scoringAverage: number | null;
   isBot: boolean;
+  /**
+   * Darts der gezeigten Aufnahme („0“ = Miss): beim aktiven Spieler die laufende, sonst die
+   * letzte abgeschlossene. Leer bei Summeneingabe.
+   */
+  visitDarts: string[];
+  /** Geworfene Punkte der gezeigten Aufnahme; `null`, wenn noch nichts geworfen wurde. */
+  visitSum: number | null;
+  visitBust: boolean;
+  /** Geworfene Darts im laufenden Leg. */
+  dartsInLeg: number;
 }
 
 export interface LastVisitView {
@@ -94,6 +104,35 @@ function minCheckoutDartsFromVisitStart(
   return minCheckoutDarts(remaining, match.config.outMode);
 }
 
+function visitLabel(d: Dart): string {
+  return d.kind === 'miss' ? '0' : dartLabel(d);
+}
+
+type VisitView = Pick<ParticipantView, 'visitDarts' | 'visitSum' | 'visitBust' | 'dartsInLeg'>;
+
+function participantVisit(state: X01State, player: number): VisitView {
+  const own = state.visits.filter((v) => v.playerIndex === player);
+  const inLeg = own
+    .filter((v) => v.set === state.setIndex && v.leg === state.legIndex)
+    .reduce((sum, v) => sum + v.dartsThrown, 0);
+  if (player === state.currentPlayer && state.winner === null) {
+    const darts = state.currentVisitDarts;
+    return {
+      visitDarts: darts.map(visitLabel),
+      visitSum: darts.length === 0 ? null : darts.reduce((sum, d) => sum + dartScore(d), 0),
+      visitBust: false,
+      dartsInLeg: inLeg + darts.length,
+    };
+  }
+  const last = own[own.length - 1];
+  return {
+    visitDarts: last?.darts?.map(visitLabel) ?? [],
+    visitSum: last?.total ?? null,
+    visitBust: last?.bust ?? false,
+    dartsInLeg: inLeg,
+  };
+}
+
 /** Bereitet ein gespeichertes Spiel für die Anzeige auf (rein, ohne Seiteneffekte). */
 export function buildMatchView(stored: StoredMatch, players: Player[]): MatchView {
   const { config } = stored.match;
@@ -117,6 +156,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
       average: stats[i]?.threeDartAverage ?? 0,
       scoringAverage: stats[i]?.scoringAverage ?? null,
       isBot: p.kind === 'bot',
+      ...participantVisit(state, i),
     })),
     currentPlayer: current,
     currentVisit: state.currentVisitDarts.map(dartLabel),

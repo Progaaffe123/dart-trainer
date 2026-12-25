@@ -64,6 +64,10 @@ describe('buildMatchView', () => {
         average: 0,
         scoringAverage: null,
         isBot: false,
+        visitDarts: [],
+        visitSum: null,
+        visitBust: false,
+        dartsInLeg: 0,
       },
       {
         name: 'Bot (Ø 60)',
@@ -73,6 +77,10 @@ describe('buildMatchView', () => {
         average: 0,
         scoringAverage: null,
         isBot: true,
+        visitDarts: [],
+        visitSum: null,
+        visitBust: false,
+        dartsInLeg: 0,
       },
     ]);
     expect(v.currentPlayer).toBe(0);
@@ -141,6 +149,64 @@ describe('buildMatchView', () => {
       bust: false,
     });
     expect(stored.match.events).toEqual([]);
+  });
+
+  describe('Aufnahme je Teilnehmer', () => {
+    const t20 = d(20, 3);
+    const visit = (p: { visitDarts: string[]; visitSum: number | null; visitBust: boolean; dartsInLeg: number }) => ({
+      visitDarts: p.visitDarts,
+      visitSum: p.visitSum,
+      visitBust: p.visitBust,
+      dartsInLeg: p.dartsInLeg,
+    });
+    const visits = (stored: StoredMatch) => buildMatchView(stored, PLAYERS).participants.map(visit);
+    const EMPTY = { visitDarts: [], visitSum: null, visitBust: false, dartsInLeg: 0 };
+
+    it('zeigt beim aktiven Spieler die laufende Aufnahme, Miss als 0', async () => {
+      const { stored } = await build([HUMAN, BOT], [t20, MISS]);
+      expect(visits(stored)).toEqual([{ visitDarts: ['T20', '0'], visitSum: 60, visitBust: false, dartsInLeg: 2 }, EMPTY]);
+    });
+
+    it('zeigt bei den anderen die letzte abgeschlossene Aufnahme', async () => {
+      const { stored } = await build([HUMAN, BOT], [t20, d(16, 2), d(25, 2)]);
+      expect(visits(stored)[0]).toEqual({
+        visitDarts: ['T20', 'D16', 'BULL'],
+        visitSum: 142,
+        visitBust: false,
+        dartsInLeg: 3,
+      });
+    });
+
+    it('leert die Felder, sobald der nächste Zug des Spielers beginnt', async () => {
+      const { stored } = await build([HUMAN, BOT], [t20, t20, t20, MISS, MISS, MISS]);
+      expect(visits(stored)).toEqual([
+        { visitDarts: [], visitSum: null, visitBust: false, dartsInLeg: 3 },
+        { visitDarts: ['0', '0', '0'], visitSum: 0, visitBust: false, dartsInLeg: 3 },
+      ]);
+    });
+
+    it('kennzeichnet einen Bust und zählt seine Darts', async () => {
+      const config = { ...CONFIG, startScore: 301 as const };
+      const { stored } = await build([HUMAN, BOT], [t20, t20, t20, MISS, MISS, MISS, t20, t20], config);
+      expect(visits(stored)[0]).toEqual({ visitDarts: ['T20', 'T20'], visitSum: 120, visitBust: true, dartsInLeg: 5 });
+      expect(buildMatchView(stored, PLAYERS).participants[0]?.remaining).toBe(121);
+    });
+
+    it('zeigt bei Summeneingabe nur die Summe', async () => {
+      const { service } = await build([HUMAN, BOT]);
+      const r = await service.enterVisitTotal('m1', 100, 3, 0);
+      if (!r.ok) throw new Error('Summe fehlgeschlagen');
+      expect(visits(r.value)[0]).toEqual({ visitDarts: [], visitSum: 100, visitBust: false, dartsInLeg: 3 });
+    });
+
+    it('zählt die Darts je Leg neu', async () => {
+      const config: X01Config = { ...CONFIG, startScore: 301, outMode: 'single', legsToWinSet: 2 };
+      // Andy 180, Bot 3x Miss, Andy 121 (Leg gewonnen); Leg 2 beginnt der Bot.
+      const darts = [t20, t20, t20, MISS, MISS, MISS, t20, d(19, 3), d(4, 1)];
+      const { stored } = await build([HUMAN, BOT], darts, config);
+      expect(visits(stored).map((p) => p.dartsInLeg)).toEqual([0, 0]);
+      expect(visits(stored)[0]?.visitDarts).toEqual(['T20', 'T19', 'S4']);
+    });
   });
 
   describe('Checkout-Vorschlag', () => {
