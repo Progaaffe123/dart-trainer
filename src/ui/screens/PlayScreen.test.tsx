@@ -9,7 +9,7 @@ import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
 import type { X01Config } from '../../core/x01/match';
 import { ServicesProvider } from '../services';
-import { BOT_DELAY_MS, PlayScreen } from './PlayScreen';
+import { BOT_DELAY_MS, CHECKOUT_HOLD_MS, PlayScreen } from './PlayScreen';
 
 const CONFIG: X01Config = {
   startScore: 501,
@@ -739,5 +739,66 @@ describe('PlayScreen Bot', () => {
     unmount();
     await advance(5000);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('PlayScreen Bot-Checkout', () => {
+  const BOT_NAME = 'Bot (Ø 60)';
+  const BOARD: X01Config = { ...CONFIG, startScore: 301, outMode: 'single' };
+
+  /** Andy wirft nur Nullen, bis der Bot ein Leg gewinnt. */
+  async function playUntilBotWins(config: X01Config) {
+    const ctx = await setup({ config, withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(ctx.matchService, 'playBotDart');
+    const checkedOut = () => screen.queryByText(`${BOT_NAME} hat ausgecheckt!`) !== null;
+    for (let i = 0; i < 300 && !checkedOut(); i++) {
+      if (key('0').hasAttribute('disabled')) {
+        await advance(BOT_DELAY_MS);
+      } else {
+        await ctx.user.click(key('0'));
+        await advance(0);
+      }
+    }
+    expect(checkedOut()).toBe(true);
+    return { ...ctx, spy };
+  }
+
+  it('dauert rund 1,5 Sekunden', () => {
+    expect(CHECKOUT_HOLD_MS).toBe(1500);
+  });
+
+  it('lässt die Gewinner-Aufnahme stehen, bevor die Zusammenfassung erscheint', async () => {
+    await playUntilBotWins(BOARD);
+    expect(remaining(BOT_NAME)).toHaveTextContent(/^0$/);
+    expect(darts(BOT_NAME)[0]).not.toBe('');
+    expect(key('20')).toBeDisabled();
+    await advance(CHECKOUT_HOLD_MS - 1);
+    expect(screen.queryByText(`${BOT_NAME} gewinnt!`)).not.toBeInTheDocument();
+    expect(darts(BOT_NAME)[0]).not.toBe('');
+    await advance(1);
+    expect(screen.getByText(`${BOT_NAME} gewinnt!`)).toBeInTheDocument();
+  });
+
+  it('beginnt das nächste Leg erst danach; der Bot wirft während der Pause nicht', async () => {
+    const { spy } = await playUntilBotWins({ ...BOARD, legsToWinSet: 3 });
+    const calls = spy.mock.calls.length;
+    const winningDarts = darts(BOT_NAME);
+    await advance(CHECKOUT_HOLD_MS - 1);
+    expect(darts(BOT_NAME)).toEqual(winningDarts);
+    expect(remaining(BOT_NAME)).toHaveTextContent(/^0$/);
+    expect(spy).toHaveBeenCalledTimes(calls);
+    await advance(1);
+    expect(remaining(BOT_NAME)).toHaveTextContent('301');
+    expect(screen.queryByText(`${BOT_NAME} hat ausgecheckt!`)).not.toBeInTheDocument();
+  });
+
+  it('Rückgängig während der Pause nimmt den Checkout zurück', async () => {
+    const { user } = await playUntilBotWins(BOARD);
+    await user.click(key('Rückgängig'));
+    await advance(5000);
+    expect(screen.queryByText(`${BOT_NAME} gewinnt!`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${BOT_NAME} hat ausgecheckt!`)).not.toBeInTheDocument();
+    expect(remaining(BOT_NAME)).not.toHaveTextContent(/^0$/);
+    expect(key('0')).toBeEnabled();
   });
 });

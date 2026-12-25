@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeAppError, type AppError } from '../../app/appError';
-import { buildMatchView } from '../../app/matchView';
+import { buildCheckoutView, buildMatchView } from '../../app/matchView';
 import type { Player, StoredMatch } from '../../app/ports';
 import { dartLabel, type Dart } from '../../core/dart';
 import type { Result } from '../../core/result';
@@ -14,6 +14,8 @@ import { SummaryScreen } from './SummaryScreen';
 
 /** Pause vor jedem Bot-Dart, damit man sieht, was er nacheinander wirft. */
 export const BOT_DELAY_MS = 900;
+/** So lange bleibt die Gewinner-Aufnahme nach einem Bot-Checkout stehen. */
+export const CHECKOUT_HOLD_MS = 1500;
 
 interface PlayScreenProps {
   matchId: string;
@@ -47,6 +49,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [botStalled, setBotStalled] = useState(false);
+  /** Der Bot hat gerade ausgecheckt; seine Aufnahme wird noch gezeigt. */
+  const [holding, setHolding] = useState(false);
   const [totalMode, setTotalMode] = useState(false);
   const [totalText, setTotalText] = useState('');
   const [pending, setPending] = useState<PendingTotal | null>(null);
@@ -70,7 +74,10 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     };
   }, [matchService, playerService, matchId, loadAttempt]);
 
-  const view = useMemo(() => (stored === null ? null : buildMatchView(stored, players)), [stored, players]);
+  const view = useMemo(() => {
+    if (stored === null) return null;
+    return (holding ? buildCheckoutView(stored, players) : null) ?? buildMatchView(stored, players);
+  }, [stored, players, holding]);
 
   const markStorageWarning = useCallback((on: boolean) => {
     storageWarningRef.current = on;
@@ -98,6 +105,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     }
     if (result.ok) {
       setStored(result.value);
+      // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
+      setHolding(isBot && buildCheckoutView(result.value, []) !== null);
       setError(null);
       markStorageWarning(false);
       return true;
@@ -107,6 +116,16 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     if (isBot) setBotStalled(true);
     return false;
   }, [markStorageWarning]);
+
+  useEffect(() => {
+    if (!holding) return;
+    const timer = setTimeout(() => {
+      setHolding(false);
+    }, CHECKOUT_HOLD_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [holding]);
 
   const isBotTurn = view?.isBotTurn === true;
   useEffect(() => {
@@ -183,7 +202,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     );
   }
 
-  const inputDisabled = busy || view.isBotTurn;
+  const inputDisabled = busy || holding || view.isBotTurn;
   const current = view.participants[view.currentPlayer];
   const botName = current?.name ?? '';
 
@@ -243,6 +262,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
             {view.checkout === null ? 'Kein Checkout' : `Vorschlag: ${view.checkout.join(' ')}`}
           </p>
           {view.isBotTurn && !botStalled && <p className="play__info play__info--bot">{botName} wirft …</p>}
+          {holding && <p className="play__info play__info--bot">{botName} hat ausgecheckt!</p>}
         </div>
         <Scoreboard view={view} />
       </section>
