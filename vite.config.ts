@@ -14,8 +14,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Dart Trainer',
-        short_name: 'Darts',
+        name: 'Andys Darts',
+        short_name: 'Andys Darts',
         lang: 'de',
         display: 'standalone',
         orientation: 'any',

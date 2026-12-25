@@ -1,10 +1,10 @@
-# Dart Trainer auf dem iPhone/iPad installieren
+# Andys Darts auf dem iPhone/iPad installieren
 
 1. Öffne die Adresse der App in **Safari** (nicht in Chrome oder in einer anderen App).
 2. Tippe auf **Teilen** (Quadrat mit Pfeil nach oben).
 3. Wähle **Zum Home-Bildschirm** und bestätige mit **Hinzufügen**.
 4. **Öffne die App einmal über das Icon auf dem Home-Bildschirm, solange du online bist.** Erst dabei lädt die installierte App alles für den Offline-Betrieb; ab dann funktioniert sie auch ohne Netz.
-5. Starte die App künftig über das Icon „Darts“ auf dem Home-Bildschirm.
+5. Starte die App künftig über das Icon „Andys Darts“ auf dem Home-Bildschirm.
 
 ## Offline
 

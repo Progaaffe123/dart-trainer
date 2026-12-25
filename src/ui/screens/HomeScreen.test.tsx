@@ -13,6 +13,11 @@ function renderHome(store = createInMemoryStore()) {
 }
 
 describe('HomeScreen', () => {
+  it('zeigt den App-Namen „Andys Darts“ als Überschrift', () => {
+    renderHome();
+    expect(screen.getByRole('heading', { level: 1, name: 'Andys Darts' })).toBeInTheDocument();
+  });
+
   it('zeigt Neues Spiel und Spieler, aber kein Fortsetzen ohne unfertiges Spiel', async () => {
     const store = createInMemoryStore();
     const findUnfinished = vi.spyOn(store.matches, 'findUnfinished');

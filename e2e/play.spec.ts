@@ -47,7 +47,7 @@ test('Offline: nach dem ersten Laden startet die App ohne Netz', async ({ page, 
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dart Trainer' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Andys Darts' })).toBeVisible();
   await page.getByRole('button', { name: 'Neues Spiel' }).click();
   await expect(page.getByRole('heading', { name: 'Neues Spiel' })).toBeVisible();
 });

@@ -33,7 +33,7 @@ export function HomeScreen({ onNewGame, onPlayers, onResume }: HomeScreenProps) 
 
   return (
     <main className="screen">
-      <h1>Dart Trainer</h1>
+      <h1>Andys Darts</h1>
       {error !== null && (
         <ErrorBanner
           message={error}

@@ -1,4 +1,4 @@
-# Dart Trainer – Projektregeln
+# Andys Darts – Projektregeln
 
 Persönliche, offline lauffähige Dart-App (Web-App/PWA für iPhone und iPad). TypeScript, React, Vite, Dexie. Spezifikation: `docs/superpowers/specs/2026-12-21-dart-app-design.md`.
 
