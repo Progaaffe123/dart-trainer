@@ -16,6 +16,23 @@
   box-sizing: border-box;
 }
 
+/* Einfarbig: auch hinter der durchscheinenden Statusleiste nur die Hintergrundfarbe. */
+html {
+  background: var(--bg);
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  pointer-events: none;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -248,29 +265,80 @@ input[type='text'] {
   background: var(--danger-bg);
 }
 
-/* Spielbildschirm */
-.play {
-  --key-h: 56px;
-  min-height: 100dvh;
+/* Hinweis oberhalb eines Bildschirms (Speicher-Fallback): nicht unter die Statusleiste. */
+#root > .error-banner {
+  flex: none;
+  margin: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0
+    max(12px, env(safe-area-inset-left));
+}
+
+#root > .error-banner ~ .screen,
+#root > .error-banner ~ .play {
+  padding-top: 8px;
+}
+
+/* Spielbildschirm: füllt genau den sichtbaren Bereich und scrollt nie als Seite. */
+html:has(.play),
+body:has(.play) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#root:has(.play) {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.play {
+  --key-h: clamp(44px, 7dvh, 56px);
+  /* So viel Höhe bekommt die Eingabe im Hochformat mindestens. */
+  --pad-min: min(340px, 50dvh);
+  flex: 1 1 0;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 
+/* Notfalls (z. B. lange Fehlermeldung) scrollt nur der Spielstand, nie die Eingabe aus dem Bild. */
 .play__board {
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.play__board > * {
+  flex: none;
 }
 
 .play__pad {
-  flex: 1;
+  flex: 1 0 var(--pad-min);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
+}
+
+/* Die Tasten teilen sich die übrige Höhe, statt die Seite zu verlängern. */
+.play .key {
+  min-height: 0;
+}
+
+.play .dartpad__multipliers,
+.play .play__actions {
+  flex: none;
+  grid-auto-rows: var(--key-h);
 }
 
 .play__info {
@@ -392,6 +460,7 @@ input[type='text'] {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
 }
 
 .dartpad__multipliers {
@@ -404,8 +473,9 @@ input[type='text'] {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: minmax(var(--key-h, 56px), 1fr);
+  grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
+  min-height: 0;
 }
 
 .totalpad {
@@ -413,13 +483,14 @@ input[type='text'] {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
 }
 
 .totalpad__display {
-  padding: 10px;
+  padding: 4px 10px;
   border-radius: var(--radius);
   background: var(--surface);
-  font-size: 2.2rem;
+  font-size: 1.8rem;
   font-weight: 800;
   text-align: center;
 }
@@ -433,15 +504,18 @@ input[type='text'] {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: minmax(var(--key-h, 56px), 1fr);
+  grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
+  min-height: 0;
 }
 
 .countprompt {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -473,23 +547,118 @@ input[type='text'] {
   font-weight: 600;
 }
 
-@media (min-width: 900px) and (orientation: landscape) {
-  .play {
+/* Hochformat mit drei oder vier Spielern: Spielstand in zwei Spalten. */
+@media (orientation: portrait) {
+  .scoreboard:has(> :nth-child(3)) {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    align-items: stretch;
-    gap: 24px;
+  }
+}
+
+/* Schmale Spalten auf dem Handy: Name und Rest in einer Zeile, Averages darunter. */
+@media (orientation: portrait) and (max-width: 767px) {
+  .scoreboard:has(> :nth-child(3)) .scoreboard__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 6px;
+  }
+
+  .scoreboard:has(> :nth-child(3)) .scoreboard__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Der Rahmen zeigt bereits, wer am Zug ist; der Zusatz würde den Namen abschneiden. */
+  .scoreboard:has(> :nth-child(3)) .scoreboard__turn {
+    display: none;
+  }
+
+  .scoreboard:has(> :nth-child(3)) .scoreboard__remaining {
+    grid-row: span 1;
+  }
+
+  .scoreboard:has(> :nth-child(3)) .scoreboard__meta {
+    grid-column: 1 / -1;
+    line-height: 1.25;
+  }
+}
+
+/* Kleine Höhe (Handy): knapperer Spielstand. */
+@media (max-height: 700px), (orientation: portrait) and (max-width: 767px) {
+  .scoreboard__row {
+    padding: 4px 10px;
   }
 
   .scoreboard__row--active .scoreboard__remaining {
-    font-size: 3.4rem;
+    font-size: 2.2rem;
+  }
+
+  .scoreboard__meta,
+  .play__board .hint {
+    font-size: 0.8rem;
+  }
+
+  .play__board .play__info {
+    font-size: 0.95rem;
+  }
+}
+
+/* Querformat: Spielstand links, Eingabe rechts über die volle Höhe. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .play {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .scoreboard__row--active .scoreboard__remaining {
+    font-size: 2.6rem;
+  }
+}
+
+/*
+ * Sehr wenig Höhe (kleines Handy, Handy quer): knappere Abstände. Die Dart-Anzeige ist bei der
+ * Summeneingabe immer leer und weicht dort den Tasten.
+ */
+@media (max-height: 700px) {
+  .play {
+    --key-h: 44px;
+  }
+
+  .play__pad,
+  .play .dartpad,
+  .play .dartpad__numbers,
+  .play .totalpad,
+  .play .totalpad__keys {
+    gap: 4px;
+  }
+
+  .play__pad:has(.totalpad, .countprompt) .play__visit {
+    display: none;
+  }
+
+  .play .totalpad__display {
+    padding: 0 10px;
+    font-size: 1.5rem;
+  }
+
+  .play .totalpad__error {
+    font-size: 0.85rem;
+  }
+
+  .play .countprompt {
+    gap: 4px;
+    padding: 6px;
   }
 }
 
 /* Tablet: große Eingabefelder. Die Mindesthöhe hält Handys im Querformat außen vor. */
 @media (min-width: 768px) and (min-height: 600px) {
   .play {
-    --key-h: 88px;
+    --key-h: min(88px, 9dvh);
+    --pad-min: 55dvh;
   }
 
   .key {
@@ -534,6 +703,7 @@ input[type='text'] {
   }
 
   .totalpad__display {
+    padding: 8px;
     font-size: 3rem;
   }
 
@@ -553,12 +723,8 @@ input[type='text'] {
   }
 }
 
-/* Tablet hoch: Eingabe nimmt die unteren 55 % des Bildschirms ein. */
+/* Tablet hoch: Eingabe nimmt mindestens die unteren 55 % des Bildschirms ein (--pad-min). */
 @media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
-  .play__pad {
-    min-height: 55dvh;
-  }
-
   /* Auch mit vier Spielern ohne Scrollen. */
   .scoreboard__row {
     padding-block: 6px;
@@ -568,9 +734,7 @@ input[type='text'] {
 /* Tablet quer: rechte Spalte ist die Eingabe über die volle Höhe, Zahlen in 5 Spalten. */
 @media (min-width: 768px) and (min-height: 600px) and (orientation: landscape) {
   .play {
-    display: grid;
     grid-template-columns: 2fr 3fr;
-    align-items: stretch;
     gap: 24px;
   }
 
