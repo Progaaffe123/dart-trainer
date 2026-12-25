@@ -154,6 +154,11 @@ export class MatchService {
       const loaded = await this.loadRaw(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
+      // Die Sperre der Tastatur greift erst beim nächsten Rendern; hier gilt der gespeicherte Stand.
+      const state = computeState(stored.match);
+      if (state.winner === null && stored.participants[state.currentPlayer]?.kind === 'bot') {
+        return err({ code: 'NOT_HUMAN_TURN' });
+      }
       const added = addEvent(stored.match, event);
       if (!added.ok) return err({ code: 'GAME', error: added.error });
       return this.persist(this.withMatch(stored, added.value, [...stored.eventOrigins, 'human']));

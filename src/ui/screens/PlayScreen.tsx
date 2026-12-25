@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { InputQueue, type DiscardReason, type Failure, type QueuedInput } from '../../app/inputQueue';
+import { InputQueue, type Discarded, type DiscardReason, type Failure, type QueuedInput } from '../../app/inputQueue';
 import { describeAppError } from '../../app/appError';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
 import type { Player, StoredMatch } from '../../app/ports';
@@ -49,9 +49,14 @@ const DISCARD_REASONS: Readonly<Record<DiscardReason, string>> = {
   visitEnded: 'Die Aufnahme war mit Bust oder Checkout beendet.',
 };
 
-function describeDiscarded(count: number, reason: DiscardReason): string {
-  const what = count === 1 ? '1 Eingabe wurde' : `${String(count)} Eingaben wurden`;
-  return `${what} nicht gezählt: ${DISCARD_REASONS[reason]}`;
+function describeDiscarded({ dropped, undone }: Discarded, reason: DiscardReason): string {
+  const which = undone.length === 1 ? 'die nicht gezählte Eingabe' : 'die nicht gezählten Eingaben';
+  const taken = `${which} ${undone.join(', ')}`;
+  const undoNote = `Rückgängig hat nur ${taken} zurückgenommen`;
+  if (dropped.length === 0) return `${undoNote}: ${DISCARD_REASONS[reason]}`;
+  const what = dropped.length === 1 ? '1 Eingabe wurde' : `${String(dropped.length)} Eingaben wurden`;
+  const message = `${what} nicht gezählt (${dropped.join(', ')}): ${DISCARD_REASONS[reason]}`;
+  return undone.length === 0 ? message : `${message} ${undoNote}.`;
 }
 
 export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
@@ -115,8 +120,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           // Sonst würde der nächste Bot-Wurf die Meldung gleich wieder löschen.
           if (storage || input.kind === 'bot') setBotStalled(true);
         },
-        discarded: (count, reason) => {
-          setNotice(describeDiscarded(count, reason));
+        discarded: (inputs, reason) => {
+          setNotice(describeDiscarded(inputs, reason));
         },
       }),
   );
@@ -147,7 +152,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     // Der Bot wartet, bis alle Eingaben gespeichert sind.
     if (!isBotTurn || busy || botStalled) return;
     const timer = setTimeout(() => {
-      submit({ kind: 'bot', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
+      submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
     }, BOT_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -220,6 +225,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const undo = () => {
     submit({
       kind: 'undo',
+      name: 'Rückgängig',
       label: 'Das Zurücknehmen',
       run: async () => {
         const result = await matchService.undo(matchId);
@@ -244,7 +250,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const botName = current?.name ?? '';
 
   const throwDart = (dart: Dart) => {
-    submit({ kind: 'score', label: `Der Dart ${dartLabel(dart)}`, run: () => matchService.throwDart(matchId, dart) });
+    const name = dartLabel(dart);
+    submit({ kind: 'score', name, label: `Der Dart ${name}`, run: () => matchService.throwDart(matchId, dart) });
   };
 
   const sendTotal = (total: number, counts: DartCounts) => {
@@ -252,11 +259,13 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     setTotalText('');
     submit({
       kind: 'score',
+      name: `Summe ${String(total)}`,
       label: `Die Summe ${String(total)}`,
       run: async () => {
         const result = await matchService.enterVisitTotal(matchId, total, counts.dartsThrown, counts.dartsAtDouble);
         if (result.ok) setPending(null);
-        else setTotalText((text) => (text === '' ? String(total) : text));
+        // Auf dem Bot-Zug abgewiesen: verworfen wie ein wartender Dart, nicht zum erneuten Senden anbieten.
+        else if (result.error.code !== 'NOT_HUMAN_TURN') setTotalText((text) => (text === '' ? String(total) : text));
         return result;
       },
     });

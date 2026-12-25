@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDart, MISS, type Dart } from '../core/dart';
 import { seededRng } from '../core/rng';
-import type { X01Config } from '../core/x01/match';
+import { addEvent, computeState, type X01Config } from '../core/x01/match';
 import { createInMemoryStore } from './inMemoryRepositories';
 import { MatchService } from './matchService';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from './matchView';
@@ -44,9 +44,17 @@ async function build(
   if (!started.ok) throw new Error('Start fehlgeschlagen');
   let stored = started.value;
   for (const dart of darts) {
-    const r = await service.throwDart('m1', dart);
-    if (!r.ok) throw new Error('Wurf fehlgeschlagen');
-    stored = r.value;
+    if (stored.participants[computeState(stored.match).currentPlayer]?.kind === 'bot') {
+      // Bot-Darts mit vorgegebenem Feld direkt buchen; throwDart ist Menschen vorbehalten.
+      const added = addEvent(stored.match, { type: 'dart', dart });
+      if (!added.ok) throw new Error('Wurf fehlgeschlagen');
+      stored = { ...stored, match: added.value, eventOrigins: [...stored.eventOrigins, 'bot'] };
+      if (!(await store.matches.save(stored)).ok) throw new Error('Speichern fehlgeschlagen');
+    } else {
+      const r = await service.throwDart('m1', dart);
+      if (!r.ok) throw new Error('Wurf fehlgeschlagen');
+      stored = r.value;
+    }
   }
   return { stored, service };
 }

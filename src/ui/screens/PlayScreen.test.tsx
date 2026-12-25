@@ -416,13 +416,40 @@ describe('PlayScreen schnelle Eingaben', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S20', 'S20']);
-    const message = '2 Eingaben wurden nicht gezählt: Der Bot ist am Zug.';
+    const message = '2 Eingaben wurden nicht gezählt (S19, S18): Der Bot ist am Zug.';
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     // Die Meldung bleibt, auch wenn der Bot inzwischen erfolgreich wirft.
     await advance(BOT_DELAY_MS);
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     await user.click(key('Meldung schließen'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      taps: ['20', '20', '20', '20', 'Rückgängig'],
+      message: 'Rückgängig hat nur die nicht gezählte Eingabe S20 zurückgenommen: Der Bot ist am Zug.',
+    },
+    {
+      taps: ['20', '20', '20', '19', '18', 'Rückgängig'],
+      message:
+        '1 Eingabe wurde nicht gezählt (S19): Der Bot ist am Zug. ' +
+        'Rückgängig hat nur die nicht gezählte Eingabe S18 zurückgenommen.',
+    },
+  ])('Rückgängig nach verworfenen Darts lässt die gezählten stehen: $taps', async ({ taps, message }) => {
+    const { control, matchService, matchId } = await setup({ withBot: true, fakeTimers: true });
+    let open: () => void = () => undefined;
+    control.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    tap(...taps);
+    control.gate = null;
+    await act(async () => {
+      open();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(await storedDarts(matchService, matchId)).toEqual(['S20', 'S20', 'S20']);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
   });
 
   it('gibt nach einem Bust eingetippte Darts nicht dem nächsten Spieler', async () => {
@@ -438,7 +465,7 @@ describe('PlayScreen schnelle Eingaben', () => {
     await release();
     expect(await storedDarts(matchService, matchId)).toHaveLength(8);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '1 Eingabe wurde nicht gezählt: Die Aufnahme war mit Bust oder Checkout beendet.',
+      '1 Eingabe wurde nicht gezählt (S5): Die Aufnahme war mit Bust oder Checkout beendet.',
     );
     expect(remaining('Ben')).toHaveTextContent('301');
   });

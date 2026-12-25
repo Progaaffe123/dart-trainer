@@ -194,6 +194,20 @@ describe('throwDart', () => {
   });
 });
 
+describe('Eingaben eines Menschen, während der Bot am Zug ist', () => {
+  it.each([
+    ['ein Dart', (s: MatchService) => s.throwDart('m1', d(20, 1))],
+    ['eine Summe', (s: MatchService) => s.enterVisitTotal('m1', 60, 3, 0)],
+  ])('%s wird abgelehnt und nicht gespeichert', async (_name, enter) => {
+    const { service, store } = setup();
+    await startMatch(service, [HUMAN, BOT]);
+    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
+    const before = unwrap(await store.get('m1'));
+    expect(expectError(await enter(service))).toEqual({ code: 'NOT_HUMAN_TURN' });
+    expect(unwrap(await store.get('m1'))).toEqual(before);
+  });
+});
+
 describe('enterVisitTotal', () => {
   it('speichert die Summe als menschliches Ereignis', async () => {
     const { service } = setup();
@@ -414,6 +428,7 @@ describe('describeAppError', () => {
     { code: 'GAME', error: { code: 'INVALID_DART_COUNTS' } },
     { code: 'STORAGE', error: storage },
     { code: 'NOT_BOT_TURN' },
+    { code: 'NOT_HUMAN_TURN' },
     { code: 'INVALID_SETUP', reason: 'Grund' },
   ])('beschreibt %j auf Deutsch', (e) => {
     const text = describeAppError(e);

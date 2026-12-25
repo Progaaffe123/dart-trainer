@@ -5,6 +5,7 @@ export type AppError =
   | { code: 'GAME'; error: X01Error }
   | { code: 'STORAGE'; error: StorageError }
   | { code: 'NOT_BOT_TURN' }
+  | { code: 'NOT_HUMAN_TURN' }
   | { code: 'INVALID_SETUP'; reason: string }
   | { code: 'INVALID_PLAYER_NAME'; reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE' };
 
@@ -47,6 +48,8 @@ export function describeAppError(e: AppError): string {
       return `Speichern oder Laden ist fehlgeschlagen: ${e.error.message} Es wurde nichts verändert.`;
     case 'NOT_BOT_TURN':
       return 'Der Bot ist gerade nicht am Zug.';
+    case 'NOT_HUMAN_TURN':
+      return 'Der Bot ist am Zug. Die Eingabe wurde nicht gezählt.';
     case 'INVALID_SETUP':
       return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
     case 'INVALID_PLAYER_NAME':

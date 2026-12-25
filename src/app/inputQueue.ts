@@ -6,7 +6,9 @@ import type { StoredMatch } from './ports';
 export interface QueuedInput {
   /** `score`: Dart oder Summe eines Menschen; nur diese gehören fest zum Spieler am Zug. */
   kind: 'score' | 'undo' | 'bot';
-  /** Für Meldungen, z. B. „Der Dart S20“. */
+  /** Kurz für Aufzählungen, z. B. „S20“. */
+  name: string;
+  /** Im Satz, z. B. „Der Dart S20“. */
   label: string;
   run: () => Promise<Result<StoredMatch, AppError>>;
 }
@@ -16,13 +18,20 @@ export type Failure = { error: AppError } | { thrown: string };
 /** Warum wartende Darts nicht gebucht wurden. */
 export type DiscardReason = 'botTurn' | 'visitEnded';
 
+export interface Discarded {
+  /** Namen der Eingaben, die nicht gezählt wurden. */
+  dropped: string[];
+  /** Namen der nicht gezählten Eingaben, die ein direkt folgendes Rückgängig gemeint hat. */
+  undone: string[];
+}
+
 export interface QueueReport {
   /** Anzahl der laufenden und wartenden Eingaben. */
   size: (size: number) => void;
   saved: (input: QueuedInput, stored: StoredMatch) => void;
   /** `lost`: wie viele wartende Eingaben deswegen ebenfalls verworfen wurden. */
   failed: (input: QueuedInput, failure: Failure, lost: number) => void;
-  discarded: (count: number, reason: DiscardReason) => void;
+  discarded: (inputs: Discarded, reason: DiscardReason) => void;
 }
 
 /** Warum nach dieser Eingabe kein weiterer wartender Dart mehr zum selben Spieler gehört. */
@@ -30,7 +39,9 @@ function blocked(input: QueuedInput, stored: StoredMatch): DiscardReason | null 
   const state = computeState(stored.match);
   if (state.winner === null && stored.participants[state.currentPlayer]?.kind === 'bot') return 'botTurn';
   const last = state.visits[state.visits.length - 1];
-  const endedEarly = last !== undefined && (last.bust || last.checkout) && state.currentVisitDarts.length === 0;
+  // Nach dem dritten Dart ist jeder weitere Tipp ohnehin für den nächsten Spieler gedacht.
+  const cutShort = last !== undefined && (last.checkout || (last.bust && last.dartsThrown < 3));
+  const endedEarly = cutShort && state.currentVisitDarts.length === 0;
   return input.kind === 'score' && endedEarly ? 'visitEnded' : null;
 }
 
@@ -71,7 +82,13 @@ export class InputQueue {
       if (result.ok) {
         this.items.shift();
         this.report.saved(input, result.value);
-        this.discardBlocked(input, result.value);
+        const reason = blocked(input, result.value);
+        if (reason !== null) this.discardLeading(reason);
+        return;
+      }
+      // Der Tipp kam, bevor die Tastatur gesperrt war: kein Fehler, sondern wie ein wartender Dart verworfen.
+      if (result.error.code === 'NOT_HUMAN_TURN' && input.kind === 'score') {
+        this.discardLeading('botTurn');
         return;
       }
       failure = { error: result.error };
@@ -83,14 +100,19 @@ export class InputQueue {
     this.report.failed(input, failure, lost);
   }
 
-  /** Verwirft die Darts am Anfang der Schlange; ab dem nächsten Rückgängig gilt sie wieder. */
-  private discardBlocked(input: QueuedInput, stored: StoredMatch): void {
-    const reason = blocked(input, stored);
-    if (reason === null) return;
-    const next = this.items.findIndex((i) => i.kind !== 'score');
-    const count = next === -1 ? this.items.length : next;
-    if (count === 0) return;
-    this.items = this.items.slice(count);
-    this.report.discarded(count, reason);
+  /**
+   * Verwirft die Darts am Anfang der Schlange. Ein Rückgängig direkt dahinter meint den letzten
+   * davon und löst sonst nichts aus; erst weitere Rückgängig treffen gezählte Darts.
+   */
+  private discardLeading(reason: DiscardReason): void {
+    const dropped: string[] = [];
+    const undone: string[] = [];
+    for (let next = this.items[0]; next !== undefined; next = this.items[0]) {
+      if (next.kind === 'score') dropped.push(next.name);
+      else if (next.kind === 'undo' && dropped.length > 0) undone.unshift(...dropped.splice(-1));
+      else break;
+      this.items.shift();
+    }
+    if (dropped.length > 0 || undone.length > 0) this.report.discarded({ dropped, undone }, reason);
   }
 }
