@@ -8,7 +8,7 @@ import {
   validateBotSkill,
   type BotSkill,
 } from './bot';
-import { BOARD_ORDER, createDart, dartScore, type Dart } from './dart';
+import { BOARD_ORDER, createDart, dartLabel, dartScore, type Dart } from './dart';
 import { seededRng } from './rng';
 import { addEvent, computeState, newMatch, type X01Config, type X01Match } from './x01/match';
 
@@ -192,6 +192,72 @@ describe('throwAt', () => {
   });
 });
 
+describe('Streumodell', () => {
+  const THROWS = 20_000;
+
+  /** Anteil jedes Ergebnisses (z. B. "T20", "S1", "MISS") bei vielen Würfen auf `target`. */
+  function distribution(target: Dart, targetAverage: number, seed: number): Map<string, number> {
+    const rng = seededRng(seed);
+    const counts = new Map<string, number>();
+    for (let i = 0; i < THROWS; i += 1) {
+      const label = dartLabel(throwAt(target, { targetAverage }, rng));
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return new Map([...counts].map(([label, n]) => [label, n / THROWS]));
+  }
+
+  const share = (dist: Map<string, number>, ...labels: string[]): number =>
+    labels.reduce((sum, label) => sum + (dist.get(label) ?? 0), 0);
+
+  describe.each([
+    { level: 'leicht', min: 0.03, max: 0.07 },
+    { level: 'schwer', min: 0.09, max: 0.15 },
+    { level: 'profi', min: 0.22, max: 0.32 },
+  ] as const)('Stufe $level auf T20', ({ level, min, max }) => {
+    const dist = distribution(d(20, 3), botSkillForLevel(level).targetAverage, 101);
+
+    it('trifft das Triple nur im vorgesehenen Bereich', () => {
+      expect(share(dist, 'T20')).toBeGreaterThanOrEqual(min);
+      expect(share(dist, 'T20')).toBeLessThanOrEqual(max);
+    });
+
+    it('landet so gut wie nie im Doppelring', () => {
+      const doubles = [...dist].filter(([label]) => label.startsWith('D') || label === 'BULL');
+      expect(doubles.reduce((sum, [, p]) => sum + p, 0)).toBeLessThan(0.01);
+    });
+
+    it('wirft meist das Single derselben Zahl, sonst Nachbarn', () => {
+      expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S1'));
+      expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S5'));
+      expect(share(dist, 'T1', 'T5')).toBeLessThan(share(dist, 'T20'));
+      expect(share(dist, 'T20', 'S20', 'S1', 'S5', 'T1', 'T5', 'D20')).toBeCloseTo(1, 10);
+    });
+  });
+
+  it.each([20, 35, 55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
+    for (const number of [20, 19, 3]) {
+      expect(share(distribution(d(number, 3), average, 102), 'MISS')).toBe(0);
+    }
+  });
+
+  it('auf ein Doppel: Treffer, Single innen, außerhalb oder Nachbarn', () => {
+    const dist = distribution(d(20, 2), 55, 103);
+    for (const label of ['D20', 'S20', 'MISS', 'D1', 'D5', 'S1', 'S5']) {
+      expect(share(dist, label), label).toBeGreaterThan(0);
+    }
+    expect(share(dist, 'D20', 'S20', 'MISS', 'D1', 'D5', 'S1', 'S5')).toBeCloseTo(1, 10);
+  });
+
+  it.each([d(25, 2), d(25, 1)])('auf Bull (%o): nur Bull, 25 oder ein Single', (target) => {
+    const dist = distribution(target, 55, 104);
+    expect(share(dist, 'BULL')).toBeGreaterThan(0);
+    expect(share(dist, '25')).toBeGreaterThan(0);
+    const other = [...dist.keys()].filter((label) => label !== 'BULL' && label !== '25');
+    expect(other.length).toBeGreaterThan(0);
+    expect(other.every((label) => label.startsWith('S'))).toBe(true);
+  });
+});
+
 describe('botDart', () => {
   const skill: BotSkill = { targetAverage: 60 };
 
@@ -252,26 +318,33 @@ function simulateAverage(targetAverage: number, config: X01Config, legs: number,
   return { avg: ((legs * config.startScore) / darts) * 3, dartsPerLeg: darts / legs };
 }
 
-describe('Kalibrierung (501, Double-Out, 300 Legs)', () => {
-  const results = new Map<number, { avg: number; dartsPerLeg: number }>();
+describe('Kalibrierung (501, Double-Out)', () => {
+  const results = new Map<string, { avg: number; dartsPerLeg: number }>();
 
-  it.each([40, 60, 80, 100])('Average %i liegt innerhalb von 12 %%', (target) => {
-    const r = simulateAverage(target, CONFIG, 300, 2024 + target);
-    results.set(target, r);
-    expect(r.avg).toBeGreaterThan(target * 0.88);
-    expect(r.avg).toBeLessThan(target * 1.12);
+  it.each(BOT_LEVELS)('$label: Average liegt innerhalb von 10 %', ({ level, targetAverage }) => {
+    const r = simulateAverage(targetAverage, CONFIG, 300, 2024 + targetAverage);
+    results.set(level, r);
+    expect(r.avg).toBeGreaterThan(targetAverage * 0.9);
+    expect(r.avg).toBeLessThan(targetAverage * 1.1);
   });
 
-  it('stärkere Bots brauchen weniger Darts pro Leg', () => {
-    const order = [40, 60, 80, 100].map((t) => results.get(t)?.dartsPerLeg ?? Number.NaN);
+  it('stärkere Stufen brauchen weniger Darts pro Leg', () => {
+    const order = BOT_LEVELS.map((l) => results.get(l.level)?.dartsPerLeg ?? Number.NaN);
     expect(order.every((v) => Number.isFinite(v))).toBe(true);
     for (let i = 1; i < order.length; i += 1) {
       expect(at(order, i)).toBeLessThan(at(order, i - 1));
     }
   });
 
+  // Gespeicherte Spiele dürfen jeden Average von 20 bis 110 enthalten.
+  it.each([20, 110])('alter Spielstand mit Ø %i bleibt innerhalb von 15 %%', (target) => {
+    const r = simulateAverage(target, CONFIG, 100, 2024 + target);
+    expect(r.avg).toBeGreaterThan(target * 0.85);
+    expect(r.avg).toBeLessThan(target * 1.15);
+  });
+
   it('funktioniert auch mit Double-In', () => {
-    const r = simulateAverage(60, { ...CONFIG, inMode: 'double' }, 20, 99);
+    const r = simulateAverage(55, { ...CONFIG, inMode: 'double' }, 20, 99);
     expect(r.dartsPerLeg).toBeGreaterThan(10);
   });
 });

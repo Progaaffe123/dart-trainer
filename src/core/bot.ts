@@ -19,16 +19,16 @@ export const MAX_BOT_AVERAGE = 110;
 
 export type BotLevel = 'leicht' | 'schwer' | 'profi';
 
+const TARGET_AVERAGES: Readonly<Record<BotLevel, number>> = { leicht: 35, schwer: 55, profi: 80 };
+
 export const BOT_LEVELS: readonly { level: BotLevel; label: string; targetAverage: number }[] = [
-  { level: 'leicht', label: 'Leicht', targetAverage: 35 },
-  { level: 'schwer', label: 'Schwer', targetAverage: 55 },
-  { level: 'profi', label: 'Profi', targetAverage: 80 },
+  { level: 'leicht', label: 'Leicht', targetAverage: TARGET_AVERAGES.leicht },
+  { level: 'schwer', label: 'Schwer', targetAverage: TARGET_AVERAGES.schwer },
+  { level: 'profi', label: 'Profi', targetAverage: TARGET_AVERAGES.profi },
 ];
 
 export function botSkillForLevel(level: BotLevel): BotSkill {
-  const found = BOT_LEVELS.find((l) => l.level === level);
-  if (found === undefined) throw new Error(`botSkillForLevel: unbekannte Stufe ${level}`);
-  return { targetAverage: found.targetAverage };
+  return { targetAverage: TARGET_AVERAGES[level] };
 }
 
 export function validateBotSkill(s: BotSkill): Result<BotSkill, InvalidBotSkill> {
@@ -127,84 +127,100 @@ function valid(number: number, multiplier: Multiplier): Dart {
 }
 
 /**
- * Streumodell. Aus targetAverage ergibt sich eine Fertigkeit k in [0, 1]; daraus die
- * Trefferwahrscheinlichkeit des Zielsegments:
- *   Triple: P_T_MIN + (P_T_MAX - P_T_MIN) * k^SKILL_EXPONENT
- *   Doppel/Bull: DOUBLE_FACTOR * Triple-Wert
- *   Single: SINGLE_BONUS über dem Triple-Wert (größeres Segment)
- * Fehlwürfe: Triple -> meist Single derselben Zahl, sonst Nachbarzahl (Single/Triple);
- * Doppel -> Anteil OUTSIDE außerhalb des Boards, sonst Single derselben Zahl oder Nachbarzahl;
- * Bull -> S25 oder zufälliges Single.
+ * Streumodell. Aus targetAverage ergeben sich (linear zwischen den Stützstellen) die
+ * Wahrscheinlichkeiten je nach Ziel; die Fehlwürfe folgen der Lage auf der Scheibe:
+ *   Triple: Triple, Single derselben Zahl (häufigster Fehler), Nachbarzahl im Single, selten im
+ *           Nachbar-Triple. Der Doppelring liegt weit außen (< 1 %), das Board wird nie verfehlt.
+ *   Doppel: Doppel, Single derselben Zahl (innen), außerhalb (Miss), Nachbarzahl (Doppel/Single).
+ *   Bull:   Bull, 25 oder ein zufälliges Single.
+ *   Single: Single, sonst meist die Nachbarzahl, selten Triple/Doppel derselben Zahl.
  */
-const P_T_MIN = 0.03;
-const P_T_MAX = 0.64;
-const DOUBLE_FACTOR = 0.8;
-const SINGLE_BONUS = 0.3;
-const P_CAP = 0.97;
-const OUTSIDE_SHARE = 0.3;
-const SKILL_EXPONENT = 1.2;
-
-function skillLevel(skill: BotSkill): number {
-  const k = (skill.targetAverage - MIN_BOT_AVERAGE) / (MAX_BOT_AVERAGE - MIN_BOT_AVERAGE);
-  return Math.min(1, Math.max(0, k));
+interface Accuracy {
+  /** Trefferquote, wenn auf ein Triple gezielt wird. */
+  triple: number;
+  /** Anteil Single derselben Zahl, wenn auf ein Triple gezielt wird. */
+  tripleToSingle: number;
+  /** Trefferquote aufs Doppel. */
+  double: number;
+  /** Trefferquote auf ein Single. */
+  single: number;
 }
 
-function tripleP(skill: BotSkill): number {
-  return P_T_MIN + (P_T_MAX - P_T_MIN) * skillLevel(skill) ** SKILL_EXPONENT;
+/** Stützstellen nach Ziel-Average, aufsteigend; per Simulation von 501-Double-Out-Legs kalibriert. */
+const CALIBRATION: readonly (Accuracy & { average: number })[] = [
+  { average: 20, triple: 0.02, tripleToSingle: 0.23, double: 0.07, single: 0.45 },
+  { average: 35, triple: 0.05, tripleToSingle: 0.5, double: 0.12, single: 0.6 },
+  { average: 55, triple: 0.12, tripleToSingle: 0.72, double: 0.2, single: 0.74 },
+  { average: 80, triple: 0.3, tripleToSingle: 0.65, double: 0.32, single: 0.85 },
+  { average: 110, triple: 0.6, tripleToSingle: 0.3, double: 0.5, single: 0.95 },
+];
+
+/** Sehr seltener Ausreißer vom Triple in den Doppelring derselben Zahl. */
+const TRIPLE_TO_DOUBLE = 0.004;
+/** Nachbar-Triple, relativ zur eigenen Triple-Quote. */
+const NEIGHBOUR_TRIPLE_FACTOR = 0.15;
+/** Bull ist kleiner als ein Doppelfeld, die 25 größer, aber rund statt Segment. */
+const BULL_FACTOR = 0.7;
+const OUTER_BULL_FACTOR = 0.6;
+
+function accuracy({ targetAverage }: BotSkill): Accuracy {
+  const first = at(CALIBRATION, 0);
+  const last = at(CALIBRATION, CALIBRATION.length - 1);
+  const average = Math.min(last.average, Math.max(first.average, targetAverage));
+  const upper = Math.max(1, CALIBRATION.findIndex((c) => c.average >= average));
+  const lo = at(CALIBRATION, upper - 1);
+  const hi = at(CALIBRATION, upper);
+  const share = (average - lo.average) / (hi.average - lo.average);
+  const mix = (key: keyof Accuracy): number => lo[key] + (hi[key] - lo[key]) * share;
+  return { triple: mix('triple'), tripleToSingle: mix('tripleToSingle'), double: mix('double'), single: mix('single') };
 }
 
-function missTriple(number: number, rng: Rng): Dart {
+function throwAtTriple(number: number, acc: Accuracy, rng: Rng): Dart {
   const r = rng();
-  if (r < 0.5) return valid(number, 1);
-  if (r < 0.75) return valid(neighbour(number, rng), 1);
-  if (r < 0.9) return valid(neighbour(number, rng), 3);
-  return valid(number, 2);
+  let limit = acc.triple;
+  if (r < limit) return valid(number, 3);
+  limit += acc.tripleToSingle;
+  if (r < limit) return valid(number, 1);
+  limit += TRIPLE_TO_DOUBLE;
+  if (r < limit) return valid(number, 2);
+  limit += acc.triple * NEIGHBOUR_TRIPLE_FACTOR;
+  if (r < limit) return valid(neighbour(number, rng), 3);
+  return valid(neighbour(number, rng), 1);
 }
 
 function missDouble(number: number, rng: Rng): Dart {
   const r = rng();
-  if (r < OUTSIDE_SHARE) return MISS;
-  if (r < 0.6) return valid(number, 1);
-  if (r < 0.8) return valid(neighbour(number, rng), 2);
+  if (r < 0.4) return valid(number, 1);
+  if (r < 0.75) return MISS;
+  if (r < 0.85) return valid(neighbour(number, rng), 2);
   return valid(neighbour(number, rng), 1);
 }
 
 function missSingle(number: number, rng: Rng): Dart {
   const r = rng();
-  if (r < 0.7) return valid(neighbour(number, rng), 1);
-  if (r < 0.85) return valid(number, 3);
+  if (r < 0.85) return valid(neighbour(number, rng), 1);
+  if (r < 0.95) return valid(number, 3);
   return valid(number, 2);
 }
 
-function missBull(rng: Rng): Dart {
-  return rng() < 0.5 ? hit(BULL, 1) : randomSingle(rng);
+function throwAtBull(multiplier: Multiplier, acc: Accuracy, rng: Rng): Dart {
+  if (multiplier === 2) {
+    if (rng() < acc.double * BULL_FACTOR) return hit(BULL, 2);
+    return rng() < 0.35 ? hit(BULL, 1) : randomSingle(rng);
+  }
+  if (rng() < acc.single * OUTER_BULL_FACTOR) return hit(BULL, 1);
+  return rng() < 0.1 ? hit(BULL, 2) : randomSingle(rng);
 }
 
 /** Wirft einen Dart auf `target`; liefert immer einen gültigen Dart. */
 export function throwAt(target: Dart, skill: BotSkill, rng: Rng): Dart {
   if (target.kind === 'miss') return MISS;
-  const p = tripleP(skill);
+  const acc = accuracy(skill);
   const { number, multiplier } = target;
-  if (number === BULL) {
-    if (multiplier === 2) {
-      return rng() < Math.min(P_CAP, p * DOUBLE_FACTOR * 0.8) ? target : missBullDouble(rng);
-    }
-    return rng() < Math.min(P_CAP, p * 1.1 + 0.1) ? target : missBull(rng);
-  }
-  if (multiplier === 3) {
-    return rng() < p ? target : missTriple(number, rng);
-  }
-  if (multiplier === 2) {
-    return rng() < Math.min(P_CAP, p * DOUBLE_FACTOR) ? target : missDouble(number, rng);
-  }
-  return rng() < Math.min(P_CAP, p + SINGLE_BONUS) ? target : missSingle(number, rng);
-}
-
-function missBullDouble(rng: Rng): Dart {
-  const r = rng();
-  if (r < 0.5) return hit(BULL, 1);
-  if (r < 0.6) return MISS;
-  return randomSingle(rng);
+  if (number === BULL) return throwAtBull(multiplier, acc, rng);
+  if (multiplier === 3) return throwAtTriple(number, acc, rng);
+  if (multiplier === 2) return rng() < acc.double ? target : missDouble(number, rng);
+  return rng() < acc.single ? target : missSingle(number, rng);
 }
 
 /**
