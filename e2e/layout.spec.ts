@@ -35,6 +35,8 @@ async function addPlayer(page: Page): Promise<void> {
 
 async function startMatch(page: Page, bots: number): Promise<void> {
   await addPlayer(page);
+  // „Schwer“ ist der längste Stufenname.
+  await page.getByRole('button', { name: 'Schwer' }).click();
   for (let i = 0; i < bots; i++) await page.getByRole('button', { name: 'Bot hinzufügen' }).click();
   await page.getByRole('button', { name: 'Spiel starten' }).click();
   await expect(page.getByRole('list', { name: 'Spielstand' })).toBeVisible();
@@ -52,7 +54,11 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
     const hidden = [...document.querySelectorAll('.play__board, .play__pad, .countprompt')].map(
       (e) => e.scrollHeight - e.clientHeight,
     );
+    const cutNames = [...document.querySelectorAll('.scoreboard__name')]
+      .filter((e) => e.scrollWidth > e.clientWidth)
+      .map((e) => e.textContent);
     return {
+      cutNames,
       scrollHeight: document.documentElement.scrollHeight,
       scrollWidth: document.documentElement.scrollWidth,
       innerHeight: window.innerHeight,
@@ -65,6 +71,7 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
   expect(layout.scrollHeight).toBeLessThanOrEqual(layout.innerHeight);
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
   expect(Math.max(...layout.hidden)).toBeLessThanOrEqual(0);
+  expect(layout.cutNames).toEqual([]);
   expect(layout.first).toBeGreaterThanOrEqual(insets.top);
   expect(layout.buttons.length).toBeGreaterThan(0);
   for (const button of layout.buttons) {

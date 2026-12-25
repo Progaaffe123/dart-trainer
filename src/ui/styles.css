@@ -565,6 +565,7 @@ body:has(.play) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 0.85rem;
   }
 
   /* Der Rahmen zeigt bereits, wer am Zug ist; der Zusatz würde den Namen abschneiden. */
@@ -572,8 +573,9 @@ body:has(.play) {
     display: none;
   }
 
-  .scoreboard:has(> :nth-child(3)) .scoreboard__remaining {
+  .scoreboard:has(> :nth-child(3)) .scoreboard__row .scoreboard__remaining {
     grid-row: span 1;
+    font-size: 1.7rem;
   }
 
   .scoreboard:has(> :nth-child(3)) .scoreboard__meta {
