@@ -54,6 +54,13 @@ const DOUBLE_20: Dart = hit(20, 2);
 const SAFE_T20_ABOVE = 61;
 const MAX_DOUBLE_REMAINDER = 40;
 const BULL_FINISH = 50;
+/** Höchstes Finish; darüber wird nur gescort und der Bot darf das Feld wechseln. */
+const MAX_CHECKOUT = 170;
+/** Ausweichfelder beim Scoren samt Nachbarn: Hier gelandet, bleibt die Aufnahme bei diesem Feld. */
+const AREA_19: readonly number[] = [19, 3, 7];
+const AREA_18: readonly number[] = [18, 4];
+/** Chance, dass der nächste Dart wieder im selben falschen Feld steckt. */
+const GROUPING = 0.15;
 /** Doppel in Wunschreihenfolge für den Aufbau. */
 const SETUP_DOUBLES: readonly number[] = [20, 16, 8, 10, 12, 18, 4, 2, 1];
 
@@ -111,9 +118,10 @@ function boardIndex(n: number): number {
   return BOARD_ORDER.indexOf(n);
 }
 
-function neighbour(n: number, rng: Rng): number {
+/** Zahl `distance` Felder links oder rechts von `n`. */
+function neighbour(n: number, rng: Rng, distance = 1): number {
   const i = boardIndex(n);
-  const step = rng() < 0.5 ? -1 : 1;
+  const step = rng() < 0.5 ? -distance : distance;
   return at(BOARD_ORDER, (i + step + BOARD_ORDER.length) % BOARD_ORDER.length);
 }
 
@@ -130,7 +138,8 @@ function valid(number: number, multiplier: Multiplier): Dart {
  * Streumodell. Aus targetAverage ergeben sich (linear zwischen den Stützstellen) die
  * Wahrscheinlichkeiten je nach Ziel; die Fehlwürfe folgen der Lage auf der Scheibe:
  *   Triple: Triple, Single derselben Zahl (häufigster Fehler), Nachbarzahl im Single, selten im
- *           Nachbar-Triple. Der Doppelring liegt weit außen (< 1 %), das Board wird nie verfehlt.
+ *           Nachbar-Triple, gelegentlich zwei Felder daneben. Der Doppelring liegt weit außen (< 1 %);
+ *           ganz neben die Scheibe geht es nur bei schwachen Stufen.
  *   Doppel: Doppel, Single derselben Zahl (innen), außerhalb (Miss), Nachbarzahl (Doppel/Single).
  *   Bull:   Bull, 25 oder ein zufälliges Single.
  *   Single: Single, sonst meist die Nachbarzahl, selten Triple/Doppel derselben Zahl.
@@ -146,15 +155,38 @@ interface Accuracy {
   bull: number;
   /** Trefferquote auf ein Single. */
   single: number;
+  /** Anteil Single zwei Felder daneben, wenn auf ein Triple gezielt wird. */
+  wide: number;
+  /** Anteil ganz neben die Scheibe, wenn auf ein Triple gezielt wird. */
+  off: number;
+  /** Chance je Aufnahme, beim Scoren auf T19 statt T20 zu gehen. */
+  switch19: number;
+  /** Ebenso für T18. */
+  switch18: number;
 }
 
 /** Stützstellen nach Ziel-Average, aufsteigend; per Simulation von 501-Double-Out-Legs kalibriert. */
 const CALIBRATION: readonly (Accuracy & { average: number })[] = [
-  { average: 20, triple: 0.02, tripleToSingle: 0.25, double: 0.06, bull: 0.02, single: 0.45 },
-  { average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6 },
-  { average: 55, triple: 0.12, tripleToSingle: 0.68, double: 0.22, bull: 0.08, single: 0.74 },
-  { average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85 },
-  { average: 110, triple: 0.6, tripleToSingle: 0.25, double: 0.55, bull: 0.25, single: 0.95 },
+  {
+    average: 20, triple: 0.02, tripleToSingle: 0.25, double: 0.06, bull: 0.02, single: 0.45,
+    wide: 0.1, off: 0.025, switch19: 0.32, switch18: 0.12,
+  },
+  {
+    average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6,
+    wide: 0.07, off: 0.015, switch19: 0.3, switch18: 0.1,
+  },
+  {
+    average: 55, triple: 0.12, tripleToSingle: 0.68, double: 0.22, bull: 0.08, single: 0.74,
+    wide: 0.04, off: 0, switch19: 0.24, switch18: 0.08,
+  },
+  {
+    average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85,
+    wide: 0.02, off: 0, switch19: 0.14, switch18: 0.03,
+  },
+  {
+    average: 110, triple: 0.6, tripleToSingle: 0.25, double: 0.55, bull: 0.25, single: 0.95,
+    wide: 0, off: 0, switch19: 0.04, switch18: 0,
+  },
 ];
 
 /** Sehr seltener Ausreißer vom Triple in den Doppelring derselben Zahl. */
@@ -179,6 +211,10 @@ function accuracy({ targetAverage }: BotSkill): Accuracy {
     double: mix('double'),
     bull: mix('bull'),
     single: mix('single'),
+    wide: mix('wide'),
+    off: mix('off'),
+    switch19: mix('switch19'),
+    switch18: mix('switch18'),
   };
 }
 
@@ -192,6 +228,10 @@ function throwAtTriple(number: number, acc: Accuracy, rng: Rng): Dart {
   if (r < limit) return valid(number, 2);
   limit += acc.triple * NEIGHBOUR_TRIPLE_FACTOR;
   if (r < limit) return valid(neighbour(number, rng), 3);
+  limit += acc.off;
+  if (r < limit) return MISS;
+  limit += acc.wide;
+  if (r < limit) return valid(neighbour(number, rng, 2), 1);
   return valid(neighbour(number, rng), 1);
 }
 
@@ -230,6 +270,26 @@ export function throwAt(target: Dart, skill: BotSkill, rng: Rng): Dart {
   return rng() < acc.single ? target : missSingle(number, rng);
 }
 
+/** Scoring-Feld der Aufnahme: ergibt sich aus dem ersten Dart, davor wird gewürfelt. */
+function scoringNumber(first: Dart | undefined, acc: Accuracy, rng: Rng): number {
+  if (first === undefined) {
+    const r = rng();
+    if (r < acc.switch19) return 19;
+    return r < acc.switch19 + acc.switch18 ? 18 : 20;
+  }
+  if (first.kind !== 'hit') return 20;
+  if (AREA_19.includes(first.number)) return 19;
+  return AREA_18.includes(first.number) ? 18 : 20;
+}
+
+/** Dart in der Scoring-Phase: wechselndes Feld, und manchmal klebt die Gruppe am selben Fehler. */
+function scoringDart(visit: readonly Dart[], skill: BotSkill, rng: Rng): Dart {
+  const number = scoringNumber(visit[0], accuracy(skill), rng);
+  const last = visit[visit.length - 1];
+  if (last?.kind === 'hit' && last.multiplier === 1 && last.number !== number && rng() < GROUPING) return last;
+  return throwAt(hit(number, 3), skill, rng);
+}
+
 /**
  * Nächster Dart des Bots. Vorbedingung (Programmierfehler bei Verletzung, die App-Schicht
  * prüft den Zug vorher): Match läuft noch und `playerIndex` ist der aktuelle Spieler.
@@ -242,12 +302,9 @@ export function botDart(state: X01State, playerIndex: number, config: X01Config,
     throw new Error(`botDart: Spieler ${String(playerIndex)} ist nicht am Zug`);
   }
   const dartsLeft = (MAX_DARTS - state.currentVisitDarts.length) as DartsLeft;
-  const target = chooseTarget(
-    at(state.remaining, playerIndex),
-    dartsLeft,
-    config.outMode,
-    config.inMode,
-    at(state.hasDoubledIn, playerIndex),
-  );
+  const remaining = at(state.remaining, playerIndex);
+  const hasDoubledIn = at(state.hasDoubledIn, playerIndex);
+  if (hasDoubledIn && remaining > MAX_CHECKOUT) return scoringDart(state.currentVisitDarts, skill, rng);
+  const target = chooseTarget(remaining, dartsLeft, config.outMode, config.inMode, hasDoubledIn);
   return throwAt(target, skill, rng);
 }

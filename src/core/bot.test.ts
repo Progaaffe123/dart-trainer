@@ -156,14 +156,15 @@ describe('throwAt', () => {
     expect(count(60)).toBeGreaterThan(count(25));
   });
 
-  it('trifft Nachbarzahlen laut BOARD_ORDER oder dieselbe Zahl', () => {
+  it('landet bis zu zwei Felder neben der Zahl, bei Leicht auch außerhalb', () => {
     const rng = seededRng(11);
-    const allowed = new Set([20, 1, 5]);
-    for (let i = 0; i < 2000; i += 1) {
+    const seen = new Set<number>();
+    for (let i = 0; i < 5000; i += 1) {
       const r = throwAt(d(20, 3), { targetAverage: 40 }, rng);
-      if (r.kind === 'hit') expect(allowed.has(r.number)).toBe(true);
+      if (r.kind === 'hit') seen.add(r.number);
     }
-    expect(BOARD_ORDER[0]).toBe(20);
+    const expected = [-2, -1, 0, 1, 2].map((step) => at(BOARD_ORDER, (step + BOARD_ORDER.length) % BOARD_ORDER.length));
+    expect([...seen].sort()).toEqual(expected.sort());
   });
 
   it('streut Bull-Würfe auf Bull, 25 oder Singles', () => {
@@ -230,7 +231,12 @@ describe('Streumodell', () => {
       expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S1'));
       expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S5'));
       expect(share(dist, 'T1', 'T5')).toBeLessThan(share(dist, 'T20'));
-      expect(share(dist, 'T20', 'S20', 'S1', 'S5', 'T1', 'T5', 'D20')).toBeCloseTo(1, 10);
+      expect(share(dist, 'T20', 'S20', 'S1', 'S5', 'T1', 'T5', 'D20', 'S18', 'S12', 'MISS')).toBeCloseTo(1, 10);
+    });
+
+    it('verzieht gelegentlich weiter, aber selten', () => {
+      expect(share(dist, 'S18', 'S12')).toBeGreaterThan(0);
+      expect(share(dist, 'S18', 'S12')).toBeLessThan(0.08);
     });
   });
 
@@ -257,9 +263,17 @@ describe('Streumodell', () => {
     });
   });
 
-  it.each([20, 35, 55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
+  it.each([55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
     for (const number of [20, 19, 3]) {
       expect(share(distribution(d(number, 3), average, 102), 'MISS')).toBe(0);
+    }
+  });
+
+  it.each([20, 35])('Ø %i (Leicht und schwächer): selten ganz neben die Scheibe', (average) => {
+    for (const number of [20, 19, 3]) {
+      const miss = share(distribution(d(number, 3), average, 102), 'MISS');
+      expect(miss).toBeGreaterThan(0);
+      expect(miss).toBeLessThan(0.03);
     }
   });
 
@@ -319,6 +333,89 @@ describe('botDart', () => {
     const s = computeState(m);
     expect(s.winner).toBe(0);
     expect(() => botDart(s, 0, one, skill, rng)).toThrow(/beendet/);
+  });
+});
+
+/** Nummern aller Darts aus Aufnahmen, die in der Scoring-Phase (Rest > 170) begannen. */
+function scoringNumbers(targetAverage: number, legs: number, seed: number): number[] {
+  const rng = seededRng(seed);
+  const numbers: number[] = [];
+  for (let leg = 0; leg < legs; leg += 1) {
+    let m = must(newMatch(CONFIG, 1));
+    let s = computeState(m);
+    while (s.winner === null) {
+      const added = addEvent(m, { type: 'dart', dart: botDart(s, 0, CONFIG, { targetAverage }, rng) });
+      if (!added.ok) throw new Error('Event');
+      m = added.value;
+      s = computeState(m);
+    }
+    for (const visit of s.visits.filter((v) => v.remainingBefore > 170)) {
+      for (const dart of visit.darts ?? []) numbers.push(dart.kind === 'miss' ? 0 : dart.number);
+    }
+  }
+  return numbers;
+}
+
+const portion = (numbers: readonly number[], ...wanted: number[]): number =>
+  numbers.filter((n) => wanted.includes(n)).length / numbers.length;
+
+describe('Abwechslung beim Scoren', () => {
+  it.each(['leicht', 'schwer'] as const)('%s wirft über 300 Legs auch spürbar auf die 19 und 18', (level) => {
+    const numbers = scoringNumbers(botSkillForLevel(level).targetAverage, 300, 31);
+    expect(portion(numbers, 19, 3, 7)).toBeGreaterThanOrEqual(0.1);
+    expect(portion(numbers, 19)).toBeGreaterThanOrEqual(0.05);
+    expect(portion(numbers, 18, 4)).toBeGreaterThanOrEqual(0.04);
+    expect(portion(numbers, 20, 1, 5)).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('schwächere Stufen wechseln häufiger von der 20 weg', () => {
+    const away = BOT_LEVELS.map((l) => portion(scoringNumbers(l.targetAverage, 200, 32), 19, 3, 7));
+    expect(at(away, 0)).toBeGreaterThan(at(away, 1));
+    expect(at(away, 1)).toBeGreaterThan(at(away, 2));
+    expect(at(away, 2)).toBeGreaterThan(0.02);
+  });
+
+  /** Zustand mit `darts` in der laufenden Aufnahme. */
+  function midVisit(...darts: Dart[]) {
+    let m = must(newMatch(CONFIG, 1));
+    for (const dart of darts) {
+      const added = addEvent(m, { type: 'dart', dart });
+      if (!added.ok) throw new Error('Event');
+      m = added.value;
+    }
+    return computeState(m);
+  }
+
+  /** rng nahe 1: kein Ausreißer, kein Kleben; der Wurf landet in der Nachbarschaft des Ziels. */
+  const aimedAt = (first: Dart): Set<number> => {
+    const rng = seededRng(33);
+    const state = midVisit(first);
+    const numbers = new Set<number>();
+    for (let i = 0; i < 400; i += 1) {
+      const dart = botDart(state, 0, CONFIG, { targetAverage: 110 }, rng);
+      if (dart.kind === 'hit' && dart.multiplier === 3) numbers.add(dart.number);
+    }
+    return numbers;
+  };
+
+  it.each([
+    [19, 19],
+    [3, 19],
+    [7, 19],
+    [18, 18],
+    [4, 18],
+    [20, 20],
+    [1, 20],
+    [12, 20],
+  ])('bleibt nach einem ersten Dart in der %i beim Ziel T%i', (first, target) => {
+    const hit = aimedAt(d(first, first === target ? 3 : 1));
+    expect(hit.has(target)).toBe(true);
+    expect([19, 18, 20].filter((n) => n !== target && hit.has(n))).toEqual([]);
+  });
+
+  it('wirft die Gruppe manchmal an dieselbe falsche Stelle', () => {
+    const state = midVisit(d(5, 1));
+    expect(botDart(state, 0, CONFIG, { targetAverage: 55 }, () => 0)).toEqual(d(5, 1));
   });
 });
 
