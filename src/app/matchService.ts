@@ -19,7 +19,6 @@ export { describeAppError } from './appError';
 
 type AppResult<T> = Promise<Result<T, AppError>>;
 
-const MAX_BOT_DARTS = 3;
 const MIN_PARTICIPANTS = 1;
 const MAX_PARTICIPANTS = 4;
 
@@ -120,31 +119,6 @@ export class MatchService {
       const added = addEvent(stored.match, { type: 'dart', dart });
       if (!added.ok) return err({ code: 'GAME', error: added.error });
       return this.persist(this.withMatch(stored, added.value, [...stored.eventOrigins, 'bot']));
-    });
-  }
-
-  /** Wirft alle Darts der aktuellen Bot-Aufnahme (höchstens 3) und speichert danach einmal. */
-  playBotVisit(id: string): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
-      const loaded = await this.loadRaw(id);
-      if (!loaded.ok) return loaded;
-      const stored = loaded.value;
-      const state = computeState(stored.match);
-      const participant = stored.participants[state.currentPlayer];
-      if (state.winner !== null || participant?.kind !== 'bot') return err({ code: 'NOT_BOT_TURN' });
-
-      let match: X01Match = stored.match;
-      const origins: EventOrigin[] = [...stored.eventOrigins];
-      for (let i = 0; i < MAX_BOT_DARTS; i++) {
-        const s = computeState(match);
-        const dart = botDart(s, s.currentPlayer, match.config, participant.skill, this.rng);
-        const added = addEvent(match, { type: 'dart', dart });
-        if (!added.ok) return err({ code: 'GAME', error: added.error });
-        match = added.value;
-        origins.push('bot');
-        if (computeState(match).currentVisitDarts.length === 0) break;
-      }
-      return this.persist(this.withMatch(stored, match, origins));
     });
   }
 

@@ -9,7 +9,7 @@ import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
 import type { X01Config } from '../../core/x01/match';
 import { ServicesProvider } from '../services';
-import { PlayScreen } from './PlayScreen';
+import { BOT_DELAY_MS, PlayScreen } from './PlayScreen';
 
 const CONFIG: X01Config = {
   startScore: 501,
@@ -589,6 +589,10 @@ const advance = (ms: number) =>
   });
 
 describe('PlayScreen Bot', () => {
+  async function botVisit() {
+    for (let i = 0; i < 3; i++) await advance(BOT_DELAY_MS);
+  }
+
   async function humanVisit(user: ReturnType<typeof userEvent.setup>) {
     for (let i = 0; i < 3; i++) {
       await user.click(key('20'));
@@ -596,45 +600,102 @@ describe('PlayScreen Bot', () => {
     }
   }
 
-  it('spielt nach der Wartezeit automatisch und zeigt die Aufnahme auf der Bot-Karte', async () => {
-    const { user } = await setup({ withBot: true, fakeTimers: true });
+  const BOT_NAME = 'Bot (Ø 60)';
+  const filled = () => darts(BOT_NAME).filter((t) => t !== '').length;
+
+  it('wirft die drei Darts nacheinander und lässt sie auf der Karte stehen', async () => {
+    const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(matchService, 'playBotDart');
     await humanVisit(user);
     expect(screen.getByText('Bot (Ø 60) wirft …')).toBeInTheDocument();
     expect(key('20')).toBeDisabled();
-    await advance(700);
+    await advance(BOT_DELAY_MS - 1);
+    expect(filled()).toBe(0);
+    await advance(1);
+    expect(filled()).toBe(1);
+    await advance(BOT_DELAY_MS);
+    expect(filled()).toBe(2);
+    expect(screen.getByText('Bot (Ø 60) wirft …')).toBeInTheDocument();
+    expect(key('20')).toBeDisabled();
+    await advance(BOT_DELAY_MS);
+    expect(filled()).toBe(3);
     expect(screen.queryByText('Bot (Ø 60) wirft …')).not.toBeInTheDocument();
-    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
     expect(key('20')).toBeEnabled();
+    await advance(5000);
+    expect(spy).toHaveBeenCalledTimes(3);
+    // Die Aufnahme bleibt sichtbar, während Andy wirft.
+    await user.click(key('20'));
+    await advance(0);
+    expect(filled()).toBe(3);
+    expect(sum(BOT_NAME).textContent).toMatch(/^\d+$/);
+  });
+
+  it('wartet rund 900 ms je Dart', () => {
+    expect(BOT_DELAY_MS).toBe(900);
+  });
+
+  it('bricht bei Undo mitten im Bot-Zug ab und nimmt die Bot-Darts mit zurück', async () => {
+    const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(matchService, 'playBotDart');
+    await humanVisit(user);
+    await advance(BOT_DELAY_MS);
+    await advance(BOT_DELAY_MS);
+    expect(filled()).toBe(2);
+    await user.click(key('Rückgängig'));
+    await advance(5000);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(filled()).toBe(0);
+    expect(remaining()).toHaveTextContent('461');
+    expect(screen.queryByText('Bot (Ø 60) wirft …')).not.toBeInTheDocument();
+    expect(key('20')).toBeEnabled();
+  });
+
+  it('bleibt bei einem Speicherfehler mitten im Zug stehen und macht nach dem Schließen weiter', async () => {
+    const { user, control, matchService } = await setup({ withBot: true, fakeTimers: true });
+    const spy = vi.spyOn(matchService, 'playBotDart');
+    await humanVisit(user);
+    await advance(BOT_DELAY_MS);
+    control.failSave = true;
+    await advance(BOT_DELAY_MS);
+    expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
+    await advance(5000);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(filled()).toBe(1);
+    control.failSave = false;
+    await user.click(key('Meldung schließen'));
+    await advance(BOT_DELAY_MS);
+    await advance(BOT_DELAY_MS);
+    expect(filled()).toBe(3);
   });
 
   it('meldet einen Speicherfehler beim Bot-Zug, wiederholt nicht endlos und versucht nach dem Schließen erneut', async () => {
     const { user, control, matchService } = await setup({ withBot: true, fakeTimers: true });
-    const spy = vi.spyOn(matchService, 'playBotVisit');
+    const spy = vi.spyOn(matchService, 'playBotDart');
     await humanVisit(user);
     control.failSave = true;
-    await advance(700);
+    await advance(BOT_DELAY_MS);
     expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
     await advance(5000);
     expect(spy).toHaveBeenCalledTimes(1);
     control.failSave = false;
     await user.click(key('Meldung schließen'));
-    await advance(700);
-    expect(spy).toHaveBeenCalledTimes(2);
+    await botVisit();
+    expect(spy).toHaveBeenCalledTimes(4);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
+    expect(filled()).toBe(3);
   });
 
   it('wiederholt eine ausnahmeauslösende Bot-Operation nicht endlos und versucht nach dem Schließen genau einmal erneut', async () => {
     const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
-    const spy = vi.spyOn(matchService, 'playBotVisit').mockRejectedValue(new Error('boom'));
+    const spy = vi.spyOn(matchService, 'playBotDart').mockRejectedValue(new Error('boom'));
     await humanVisit(user);
-    await advance(700);
+    await advance(BOT_DELAY_MS);
     expect(screen.getByRole('alert')).toHaveTextContent('Unerwarteter Fehler');
     await advance(5000);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert')).toHaveTextContent('Unerwarteter Fehler');
     await user.click(key('Meldung schließen'));
-    await advance(700);
+    await advance(BOT_DELAY_MS);
     expect(spy).toHaveBeenCalledTimes(2);
     await advance(5000);
     expect(spy).toHaveBeenCalledTimes(2);
@@ -642,10 +703,10 @@ describe('PlayScreen Bot', () => {
 
   it('spielt nach Bot-Speicherfehler und Undo weiter, sobald der Bot wieder dran ist', async () => {
     const { user, control, matchService } = await setup({ withBot: true, fakeTimers: true });
-    const spy = vi.spyOn(matchService, 'playBotVisit');
+    const spy = vi.spyOn(matchService, 'playBotDart');
     await humanVisit(user);
     control.failSave = true;
-    await advance(700);
+    await advance(BOT_DELAY_MS);
     expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert:');
     control.failSave = false;
     await user.click(key('Rückgängig'));
@@ -654,29 +715,29 @@ describe('PlayScreen Bot', () => {
     await user.click(key('20'));
     await advance(0);
     expect(remaining()).toHaveTextContent('441');
-    await advance(700);
-    expect(spy).toHaveBeenCalledTimes(2);
-    expect(sum('Bot (Ø 60)')).not.toHaveTextContent('–');
+    await botVisit();
+    expect(spy).toHaveBeenCalledTimes(4);
+    expect(filled()).toBe(3);
     expect(key('20')).toBeEnabled();
   });
 
   it('bricht den Bot-Zug bei Undo ab', async () => {
     const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
-    const spy = vi.spyOn(matchService, 'playBotVisit');
+    const spy = vi.spyOn(matchService, 'playBotDart');
     await humanVisit(user);
     expect(key('Rückgängig')).toBeEnabled();
     await user.click(key('Rückgängig'));
-    await advance(2000);
+    await advance(5000);
     expect(spy).not.toHaveBeenCalled();
     expect(remaining()).toHaveTextContent('461');
   });
 
   it('bricht den Bot-Zug beim Verlassen des Bildschirms ab', async () => {
     const { user, matchService, unmount } = await setup({ withBot: true, fakeTimers: true });
-    const spy = vi.spyOn(matchService, 'playBotVisit');
+    const spy = vi.spyOn(matchService, 'playBotDart');
     await humanVisit(user);
     unmount();
-    await advance(2000);
+    await advance(5000);
     expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -12,8 +12,8 @@ import { DartCountPrompt, VisitTotalPad, type DartCounts } from '../components/V
 import { useServices } from '../services';
 import { SummaryScreen } from './SummaryScreen';
 
-/** Pause vor dem automatischen Bot-Zug, damit man sieht, wer dran ist. */
-export const BOT_DELAY_MS = 700;
+/** Pause vor jedem Bot-Dart, damit man sieht, was er nacheinander wirft. */
+export const BOT_DELAY_MS = 900;
 
 interface PlayScreenProps {
   matchId: string;
@@ -112,7 +112,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   useEffect(() => {
     if (!isBotTurn || busy || botStalled) return;
     const timer = setTimeout(() => {
-      void run('Der Bot-Zug', () => matchService.playBotVisit(matchId), true);
+      void run('Der Bot-Wurf', () => matchService.playBotDart(matchId), true);
     }, BOT_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -156,7 +156,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
 
   const banner = error !== null && (
     <ErrorBanner
-      message={botStalled ? `${error} Mit ✕ wird der Bot-Zug erneut versucht.` : error}
+      message={botStalled ? `${error} Mit ✕ wird der Bot-Wurf erneut versucht.` : error}
       {...(storageWarning && !botStalled
         ? {}
         : {

@@ -294,89 +294,6 @@ describe('playBotDart', () => {
   });
 });
 
-describe('playBotVisit', () => {
-  it('lehnt ab, wenn ein Mensch am Zug ist', async () => {
-    const { service } = setup();
-    await startMatch(service, [HUMAN, BOT]);
-    expect(expectError(await service.playBotVisit('m1'))).toEqual({
-      code: 'NOT_BOT_TURN',
-    });
-  });
-
-  it('lehnt ab, wenn das Match beendet ist', async () => {
-    const { service } = setup();
-    await startMatch(service, [HUMAN, BOT], {
-      ...CONFIG,
-      startScore: 301,
-      outMode: 'single',
-    });
-    unwrap(await service.enterVisitTotal('m1', 180, 3, 0));
-    unwrap(await service.playBotVisit('m1'));
-    unwrap(await service.enterVisitTotal('m1', 121, 3, 1));
-    expect(expectError(await service.playBotVisit('m1'))).toEqual({
-      code: 'NOT_BOT_TURN',
-    });
-  });
-
-  it('wirft eine ganze Aufnahme, speichert einmal, Ursprung bot', async () => {
-    let saves = 0;
-    const { service, store } = setup((r) => ({
-      ...r,
-      save: (m) => {
-        saves++;
-        return r.save(m);
-      },
-    }));
-    await startMatch(service, [HUMAN, BOT]);
-    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
-    const before = saves;
-    const r = unwrap(await service.playBotVisit('m1'));
-    expect(saves).toBe(before + 1);
-    expect(r.match.events.length).toBeGreaterThanOrEqual(2);
-    expect(r.match.events.length).toBeLessThanOrEqual(4);
-    expect(r.eventOrigins.slice(1).every((o) => o === 'bot')).toBe(true);
-    expect(r.eventOrigins).toHaveLength(r.match.events.length);
-    expect(computeState(r.match).currentPlayer).toBe(0);
-    expect(unwrap(await store.get('m1'))).toEqual(r);
-  });
-
-  it('Speicherfehler lässt das Repo unverändert', async () => {
-    let failing = false;
-    const { service, store } = setup((r) => ({
-      ...r,
-      save: (m) => (failing ? Promise.resolve(err<StorageError>({ code: 'UNKNOWN', message: 'kaputt' })) : r.save(m)),
-    }));
-    await startMatch(service, [HUMAN, BOT]);
-    unwrap(await service.enterVisitTotal('m1', 60, 3, 0));
-    failing = true;
-    expect(expectError(await service.playBotVisit('m1')).code).toBe('STORAGE');
-    expect(unwrap(await store.get('m1')).match.events).toHaveLength(1);
-  });
-
-  it('beendet die Aufnahme auch bei einem Solo-Bot nach höchstens 3 Darts', async () => {
-    const { service } = setup();
-    await startMatch(service, [BOT]);
-    const r = unwrap(await service.playBotVisit('m1'));
-    expect(r.match.events.length).toBeLessThanOrEqual(3);
-    expect(r.eventOrigins.every((o) => o === 'bot')).toBe(true);
-  });
-
-  it('beendet die Aufnahme beim Matchende, setzt finishedAt', async () => {
-    const { service } = setup();
-    await startMatch(service, [BOT], {
-      ...CONFIG,
-      startScore: 301,
-      outMode: 'single',
-    });
-    let r = unwrap(await service.playBotVisit('m1'));
-    for (let i = 0; i < 200 && r.finishedAt === null; i++) {
-      r = unwrap(await service.playBotVisit('m1'));
-    }
-    expect(r.finishedAt).not.toBeNull();
-    expect(computeState(r.match).winner).toBe(0);
-  });
-});
-
 describe('undo', () => {
   it('entfernt Bot-Darts und den letzten menschlichen Dart', async () => {
     const { service, store } = setup();
@@ -384,7 +301,7 @@ describe('undo', () => {
     unwrap(await service.throwDart('m1', d(20, 1)));
     unwrap(await service.throwDart('m1', d(20, 1)));
     unwrap(await service.throwDart('m1', d(20, 1)));
-    unwrap(await service.playBotVisit('m1'));
+    for (let i = 0; i < 3; i++) unwrap(await service.playBotDart('m1'));
     const r = unwrap(await service.undo('m1'));
     expect(r.match.events).toHaveLength(2);
     expect(r.eventOrigins).toEqual(['human', 'human']);
