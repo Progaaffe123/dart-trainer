@@ -7,12 +7,18 @@ import { renderWithServices } from '../testUtils';
 import { HomeScreen } from './HomeScreen';
 
 function renderHome(store = createInMemoryStore()) {
-  const handlers = { onNewGame: vi.fn(), onPlayers: vi.fn(), onResume: vi.fn() };
+  const handlers = { onNewGame: vi.fn(), onPlayers: vi.fn(), onSettings: vi.fn(), onResume: vi.fn() };
   const view = renderWithServices(<HomeScreen {...handlers} />, store);
   return { ...view, ...handlers, user: userEvent.setup() };
 }
 
 describe('HomeScreen', () => {
+  it('öffnet die Einstellungen', async () => {
+    const { user, onSettings } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Einstellungen' }));
+    expect(onSettings).toHaveBeenCalledOnce();
+  });
+
   it('zeigt den App-Namen „Andys Darts“ als Überschrift', () => {
     renderHome();
     expect(screen.getByRole('heading', { level: 1, name: 'Andys Darts' })).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MatchService } from '../../app/matchService';
 import { PlayerService } from '../../app/playerService';
+import { SettingsService } from '../../app/settingsService';
 import type { MatchRepository, Participant } from '../../app/ports';
 import { validateStoredMatch } from '../../app/validateStoredMatch';
 import { dartLabel } from '../../core/dart';
@@ -28,6 +29,8 @@ async function setup(
     withBot?: boolean;
     second?: boolean;
     fakeTimers?: boolean;
+    preferredDouble?: number;
+    settingsLoadFails?: boolean;
   } = {},
 ) {
   if (options.fakeTimers === true) {
@@ -36,6 +39,10 @@ async function setup(
     Object.assign(globalThis, { jest: { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) } });
   }
   const store = createInMemoryStore();
+  if (options.preferredDouble !== undefined) await store.settings.save({ preferredDouble: options.preferredDouble });
+  if (options.settingsLoadFails === true) {
+    store.settings.load = () => Promise.resolve(err({ code: 'UNKNOWN' as const, message: 'Lesefehler.' }));
+  }
   const control: { failSave: boolean; gate: Promise<void> | null } = { failSave: false, gate: null };
   const matches: MatchRepository = {
     ...store.matches,
@@ -65,7 +72,7 @@ async function setup(
   const onNewGame = vi.fn();
   const onHome = vi.fn();
   const view = render(
-    <ServicesProvider services={{ matchService, playerService }}>
+    <ServicesProvider services={{ matchService, playerService, settingsService: new SettingsService(store.settings) }}>
       <PlayScreen matchId={started.value.id} onNewGame={onNewGame} onHome={onHome} />
     </ServicesProvider>,
   );
@@ -167,6 +174,30 @@ describe('PlayScreen Dart-Eingabe', () => {
     }
     expect(remaining()).toHaveTextContent('121');
     expect(screen.getByText(/Vorschlag:/)).toHaveTextContent(/T20/);
+  });
+
+  const throwT20s = async (user: ReturnType<typeof userEvent.setup>, count: number) => {
+    for (let i = 0; i < count; i++) {
+      await user.click(key('Triple'));
+      await user.click(key('20'));
+    }
+  };
+
+  it('mit Lieblingsdoppel D16 zielt der Vorschlag auf das nächstgelegene Doppel', async () => {
+    const { user } = await setup({ preferredDouble: 16 });
+    await throwT20s(user, 6);
+    expect(remaining()).toHaveTextContent('141');
+    expect(await screen.findByText('Vorschlag: T20 T17 D15')).toBeInTheDocument();
+  });
+
+  it('Einstellungen nicht ladbar: Meldung, Vorschläge ohne Lieblingsdoppel, das Spiel geht weiter', async () => {
+    const { user } = await setup({ settingsLoadFails: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Die Einstellungen konnten nicht geladen werden: Lesefehler. Es gelten die Standardwerte.',
+    );
+    await throwT20s(user, 6);
+    expect(remaining()).toHaveTextContent('141');
+    expect(screen.getByText('Vorschlag: T20 T19 D12')).toBeInTheDocument();
   });
 });
 
@@ -670,7 +701,7 @@ describe('PlayScreen Fehler', () => {
     const matchService = new MatchService(store.matches, seededRng(1), clock, () => 'x');
     const playerService = new PlayerService(store.players, clock, () => 'y');
     render(
-      <ServicesProvider services={{ matchService, playerService }}>
+      <ServicesProvider services={{ matchService, playerService, settingsService: new SettingsService(store.settings) }}>
         <PlayScreen matchId="fehlt" onNewGame={vi.fn()} onHome={vi.fn()} />
       </ServicesProvider>,
     );
@@ -687,7 +718,7 @@ describe('PlayScreen Ladefehler und Ausnahmen', () => {
     configure(matchService, playerService);
     const onHome = vi.fn();
     render(
-      <ServicesProvider services={{ matchService, playerService }}>
+      <ServicesProvider services={{ matchService, playerService, settingsService: new SettingsService(store.settings) }}>
         <PlayScreen matchId="fehlt" onNewGame={vi.fn()} onHome={onHome} />
       </ServicesProvider>,
     );
@@ -983,6 +1014,7 @@ describe('PlayScreen Spielstand aus der früheren Version', () => {
     const services = {
       matchService: new MatchService(store.matches, seededRng(1), clock, () => 'x'),
       playerService: new PlayerService(store.players, clock, () => 'y'),
+      settingsService: new SettingsService(store.settings),
     };
     render(
       <ServicesProvider services={services}>

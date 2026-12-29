@@ -3,7 +3,7 @@ import { err, ok } from '../core/result';
 import { describeAppError } from './appError';
 import { createInMemoryStore } from './inMemoryRepositories';
 import type { SettingsRepository, StorageError } from './ports';
-import { DEFAULT_SETTINGS, SettingsService } from './settingsService';
+import { DEFAULT_SETTINGS, describeSettingsLoadError, SettingsService } from './settingsService';
 
 const broken: StorageError = { code: 'CORRUPT_DATA', message: 'Die Einstellungen sind kaputt.' };
 
@@ -40,5 +40,16 @@ describe('SettingsService', () => {
     const service = new SettingsService(failing);
     expect(await service.load()).toEqual(err({ code: 'STORAGE', error: broken }));
     expect(await service.setPreferredDouble(16)).toEqual(err({ code: 'STORAGE', error: broken }));
+  });
+});
+
+describe('describeSettingsLoadError', () => {
+  it('nennt die Ursache und dass die Standardwerte gelten', () => {
+    expect(describeSettingsLoadError({ code: 'STORAGE', error: broken })).toBe(
+      'Die Einstellungen konnten nicht geladen werden: Die Einstellungen sind kaputt. Es gelten die Standardwerte.',
+    );
+    expect(describeSettingsLoadError({ code: 'INVALID_SETTINGS', reason: 'x' })).toBe(
+      'Die Einstellungen konnten nicht geladen werden: Die Einstellung wurde nicht gespeichert: x Es gelten die Standardwerte.',
+    );
   });
 });

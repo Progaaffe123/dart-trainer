@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { MatchService } from '../app/matchService';
 import { createInMemoryStore, type InMemoryStore } from '../app/inMemoryRepositories';
 import { PlayerService } from '../app/playerService';
+import { SettingsService } from '../app/settingsService';
 import { seededRng } from '../core/rng';
 import { ServicesProvider } from './services';
 
@@ -13,10 +14,12 @@ export function renderWithServices(ui: ReactElement, store: InMemoryStore = crea
   const clock = () => new Date('2026-12-21T10:00:00.000Z');
   const matchService = new MatchService(store.matches, seededRng(1), clock, idGen);
   const playerService = new PlayerService(store.players, clock, idGen);
+  const settingsService = new SettingsService(store.settings);
   return {
     store,
     matchService,
     playerService,
-    ...render(<ServicesProvider services={{ matchService, playerService }}>{ui}</ServicesProvider>),
+    settingsService,
+    ...render(<ServicesProvider services={{ matchService, playerService, settingsService }}>{ui}</ServicesProvider>),
   };
 }

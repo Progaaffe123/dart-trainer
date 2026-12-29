@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InputQueue, type Discarded, type DiscardReason, type Failure, type QueuedInput } from '../../app/inputQueue';
 import { describeAppError } from '../../app/appError';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
-import type { Player, StoredMatch } from '../../app/ports';
+import type { Player, Settings, StoredMatch } from '../../app/ports';
+import { DEFAULT_SETTINGS, describeSettingsLoadError } from '../../app/settingsService';
 import { dartLabel, type Dart } from '../../core/dart';
 import { DartPad } from '../components/DartPad';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -60,9 +61,12 @@ function describeDiscarded({ dropped, undone }: Discarded, reason: DiscardReason
 }
 
 export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
-  const { matchService, playerService } = useServices();
+  const { matchService, playerService, settingsService } = useServices();
   const [stored, setStored] = useState<StoredMatch | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** Einstellungen nicht ladbar: Das Spiel läuft mit den Standardwerten, der Hinweis bleibt bis zum Schließen. */
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Speicherfehler bleiben sichtbar, bis wieder erfolgreich gespeichert wurde. */
   const [storageWarning, markStorageWarning] = useState(false);
@@ -81,8 +85,11 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([matchService.load(matchId), playerService.list()]).then(([match, list]) => {
+    const loading = Promise.all([matchService.load(matchId), playerService.list(), settingsService.load()]);
+    void loading.then(([match, list, loadedSettings]) => {
       if (!active) return;
+      if (loadedSettings.ok) setSettings(loadedSettings.value);
+      else setSettingsError(describeSettingsLoadError(loadedSettings.error));
       const messages: string[] = [];
       if (match.ok) setStored(match.value);
       else messages.push(describeAppError(match.error));
@@ -94,12 +101,12 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     return () => {
       active = false;
     };
-  }, [matchService, playerService, matchId, loadAttempt]);
+  }, [matchService, playerService, settingsService, matchId, loadAttempt]);
 
   const view = useMemo(() => {
     if (stored === null) return null;
-    return (holding ? buildCheckoutView(stored, players) : null) ?? buildMatchView(stored, players);
-  }, [stored, players, holding]);
+    return (holding ? buildCheckoutView(stored, players, settings) : null) ?? buildMatchView(stored, players, settings);
+  }, [stored, players, settings, holding]);
 
   /** Alle Änderungen laufen nacheinander; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
   const [queue] = useState(
@@ -209,6 +216,14 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
                   setBotStalled(false);
                 },
               })}
+        />
+      )}
+      {settingsError !== null && (
+        <ErrorBanner
+          message={settingsError}
+          onDismiss={() => {
+            setSettingsError(null);
+          }}
         />
       )}
       {notice !== null && (

@@ -6,10 +6,11 @@ import { useServices } from '../services';
 interface HomeScreenProps {
   onNewGame: () => void;
   onPlayers: () => void;
+  onSettings: () => void;
   onResume: (matchId: string) => void;
 }
 
-export function HomeScreen({ onNewGame, onPlayers, onResume }: HomeScreenProps) {
+export function HomeScreen({ onNewGame, onPlayers, onSettings, onResume }: HomeScreenProps) {
   const { matchService } = useServices();
   const [unfinishedId, setUnfinishedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +67,9 @@ export function HomeScreen({ onNewGame, onPlayers, onResume }: HomeScreenProps) 
         </button>
         <button type="button" className="btn" onClick={onPlayers}>
           Spieler
+        </button>
+        <button type="button" className="btn" onClick={onSettings}>
+          Einstellungen
         </button>
       </div>
     </main>

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createInMemoryStore } from './app/inMemoryRepositories';
 import { MatchService } from './app/matchService';
 import { PlayerService } from './app/playerService';
+import { SettingsService } from './app/settingsService';
 import { selectStore } from './app/storeSelection';
 import { seededRng } from './core/rng';
 import { requestPersistentStorage } from './storage/db';
@@ -28,6 +29,7 @@ async function bootstrap(): Promise<void> {
   const services = {
     matchService: new MatchService(store.matches, seededRng(randomSeed()), clock, idGen),
     playerService: new PlayerService(store.players, clock, idGen),
+    settingsService: new SettingsService(store.settings),
   };
 
   // Speicher vor automatischem Löschen schützen; blockiert das Rendern nicht, ein Nein ist in Ordnung.

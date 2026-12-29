@@ -3,11 +3,13 @@ import { ErrorBanner } from './components/ErrorBanner';
 import { HomeScreen } from './screens/HomeScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
 
 type Screen =
   | { name: 'home' }
   | { name: 'players' }
+  | { name: 'settings' }
   | { name: 'setup' }
   | { name: 'play'; matchId: string };
 
@@ -48,6 +50,9 @@ function Screens() {
           onPlayers={() => {
             setScreen({ name: 'players' });
           }}
+          onSettings={() => {
+            setScreen({ name: 'settings' });
+          }}
           onResume={(matchId) => {
             setScreen({ name: 'play', matchId });
           }}
@@ -55,6 +60,8 @@ function Screens() {
       );
     case 'players':
       return <PlayersScreen onBack={goHome} />;
+    case 'settings':
+      return <SettingsScreen onBack={goHome} />;
     case 'setup':
       return (
         <SetupScreen

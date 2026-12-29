@@ -1,6 +1,6 @@
 import { isPreferredDouble } from '../core/checkout';
 import { err, ok, type Result } from '../core/result';
-import type { AppError } from './appError';
+import { describeAppError, type AppError } from './appError';
 import type { Settings, SettingsRepository } from './ports';
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ preferredDouble: null });
@@ -24,4 +24,10 @@ export class SettingsService {
     const saved = await this.settings.save(next);
     return saved.ok ? ok(next) : err({ code: 'STORAGE', error: saved.error });
   }
+}
+
+/** Meldung, wenn die Einstellungen nicht geladen werden konnten; die App läuft mit den Standardwerten weiter. */
+export function describeSettingsLoadError(e: AppError): string {
+  const detail = e.code === 'STORAGE' ? e.error.message : describeAppError(e);
+  return `Die Einstellungen konnten nicht geladen werden: ${detail} Es gelten die Standardwerte.`;
 }
