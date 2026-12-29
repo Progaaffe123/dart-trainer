@@ -14,8 +14,10 @@ const TYPES: readonly TrainingType[] = ['aroundTheClock', 'doubles', 'checkIn', 
 
 const EXPLANATIONS: Readonly<Record<TrainingType, string>> = {
   aroundTheClock: 'Triff der Reihe nach die 1 bis 20. Je weniger Darts du brauchst, desto besser.',
-  doubles: 'Wirf auf jedes Doppel gleich viele Darts, von D1 bis D20 und Bull. Danach siehst du, welche Doppel sitzen.',
-  checkIn: 'Double-In üben: Triff dein Doppel. Ein Versuch hat bis zu drei Darts und endet mit dem ersten Treffer.',
+  doubles:
+    'Wirf auf jedes Doppel (D1 bis D20 und Bull) gleich viele Darts. Danach siehst du, welche Doppel sitzen. Bei Bull zählt nur die Mitte (50).',
+  checkIn:
+    'Double-In üben: Triff dein Doppel. Ein Versuch hat bis zu drei Darts und endet mit dem ersten Treffer. Bei Bull zählt nur die Mitte (50).',
   scoring: 'Wirf immer auf dasselbe Triple und sammle so viele Punkte wie möglich. Alles, was du triffst, zählt.',
 };
 

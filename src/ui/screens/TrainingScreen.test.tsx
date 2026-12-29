@@ -85,6 +85,26 @@ describe('TrainingScreen', () => {
     expect(game.ok && game.value.game.config).toEqual({ type: 'checkIn', target: 25, attempts: 20 });
   });
 
+  it('nach einem ausgelosten Training lässt sich „Der Reihe nach“ starten', async () => {
+    const { user, gameService } = await setup([ANDY], createInMemoryStore(), {
+      config: { type: 'doubles', order: 'random', dartsPerDouble: 3, sequence: [...DOUBLES_IN_ORDER].reverse() },
+      playerId: 'andy',
+    });
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: 'Der Reihe nach' }));
+    await user.click(start());
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toMatchObject({ order: 'sequence', sequence: DOUBLES_IN_ORDER });
+  });
+
+  it('sagt bei den Doppel-Übungen, dass bei Bull nur die Mitte zählt', async () => {
+    const { user } = await setup([ANDY]);
+    for (const name of ['Doppel-Training', 'Check-in-Training']) {
+      await user.click(screen.getByRole('radio', { name }));
+      expect(screen.getByText(/Bei Bull zählt nur die Mitte \(50\)\./)).toBeInTheDocument();
+    }
+  });
+
   it('behält die Regeln einer Übung beim Hin- und Herwechseln', async () => {
     const { user } = await setup([ANDY], createInMemoryStore(), {
       config: { type: 'doubles', order: 'random', dartsPerDouble: 9, sequence: DOUBLES_IN_ORDER },
