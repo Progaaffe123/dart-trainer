@@ -209,11 +209,15 @@ describe('PlayScreen Dart-Eingabe', () => {
     expect(suggestion('Ben')).toHaveTextContent(/^$/);
   });
 
-  it('mit Lieblingsdoppel D16 zielt der Vorschlag auf das nächstgelegene Doppel', async () => {
+  it('mit Lieblingsdoppel D16 zielt der Vorschlag auf dieses Doppel', async () => {
     const { user } = await setup({ preferredDouble: 16 });
     await throwT20s(user, 6);
-    expect(remaining()).toHaveTextContent('141');
-    expect(suggestion()).toHaveTextContent(/^T20 T17 D15$/);
+    await user.click(key('Triple'));
+    await user.click(key('19'));
+    await user.click(key('20'));
+    await user.click(key('12'));
+    expect(remaining()).toHaveTextContent('52');
+    expect(suggestion()).toHaveTextContent(/^S20 D16$/);
   });
 
   it('Einstellungen nicht ladbar: Meldung, Vorschläge ohne Lieblingsdoppel, das Spiel geht weiter', async () => {

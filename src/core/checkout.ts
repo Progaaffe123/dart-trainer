@@ -41,17 +41,29 @@ const SINGLE_BULL_SETUP_PENALTY = 30;
 const DOUBLE_SETUP_PENALTY = 20;
 /** Gewicht des Enddoppels gegenüber der Summe der Setup-Ränge. */
 const FINISH_WEIGHT = 3;
-/** Setup-Rang der Singles liegt hinter allen Triples (T20..T1 = 0..19, S20..S1 = 20..39). */
-const SINGLE_BASE = 20;
+/** Grundrang für Bull und Doppel als Vorbereitung (hinter allen Triples T20..T1 = 0..19). */
+const SETUP_BASE = 20;
+/**
+ * Singles sind leicht zu treffen: S10 bis S20 kosten nichts, kleinere je Nummer etwas mehr,
+ * S1 und S2 zusätzlich. So schlägt ein Single, das ein gutes Doppel lässt, ein Triple mit
+ * schlechterem Doppel (46: S6 D20 statt T10 D8), und 41 geht über S9 auf D16 statt über S1.
+ */
+const SMALL_SINGLE_STEP = 0.3;
+const SMALL_SINGLE_BELOW = 10;
+const TINY_SINGLE_MAX = 2;
+const TINY_SINGLE_PENALTY = 1;
 
 function setupRank(number: number, multiplier: Multiplier): number {
   const byNumber = 20 - number;
   if (number === BULL) {
-    return SINGLE_BASE + 20 + (multiplier === 2 ? BULL_SETUP_PENALTY : SINGLE_BULL_SETUP_PENALTY);
+    return SETUP_BASE + 20 + (multiplier === 2 ? BULL_SETUP_PENALTY : SINGLE_BULL_SETUP_PENALTY);
   }
   if (multiplier === 3) return byNumber;
-  if (multiplier === 1) return SINGLE_BASE + byNumber;
-  return SINGLE_BASE + byNumber + DOUBLE_SETUP_PENALTY;
+  if (multiplier === 1) {
+    const small = SMALL_SINGLE_STEP * Math.max(0, SMALL_SINGLE_BELOW - number);
+    return number <= TINY_SINGLE_MAX ? small + TINY_SINGLE_PENALTY : small;
+  }
+  return SETUP_BASE + byNumber + DOUBLE_SETUP_PENALTY;
 }
 
 function buildSegments(): readonly Segment[] {
@@ -90,14 +102,9 @@ function finishRank(dart: HitDart): number {
   return 100 + (60 - score) * 2 + (dart.multiplier === 1 ? 0 : 1);
 }
 
-/** Abstand, ab dem ein Enddoppel als „weit weg“ gilt (Bull ohne Bull als Lieblingsdoppel). */
-const FAR = 100;
-
-/** Wie weit das Enddoppel vom Lieblingsdoppel entfernt ist (0 = genau das). */
-function distanceToPreferred(dart: HitDart, preferred: PreferredDouble): number {
-  if (dart.number === preferred) return 0;
-  if (dart.number === BULL) return FAR;
-  return Math.abs(dart.number - preferred);
+/** 0, wenn der Weg auf dem Lieblingsdoppel endet, sonst 1 (dann entscheidet die Standard-Rangfolge). */
+function missesPreferred(dart: HitDart, preferred: PreferredDouble): number {
+  return dart.number === preferred ? 0 : 1;
 }
 
 /** Vorbereitungsdarts auf Doppel oder Bull: mit Lieblingsdoppel nur, wenn es nicht anders geht. */
@@ -110,7 +117,7 @@ interface Candidate {
   readonly length: number;
   /** Nur mit Lieblingsdoppel: Doppel/Bull unter den Vorbereitungsdarts. */
   readonly awkward: number;
-  /** Nur mit Lieblingsdoppel: Abstand des Enddoppels zum Lieblingsdoppel. */
+  /** Nur mit Lieblingsdoppel: 1, wenn der Weg nicht auf dem Lieblingsdoppel endet. */
   readonly distance: number;
   readonly cost: number;
   /** Bei gleichen Kosten gewinnt das bevorzugte Enddoppel. */
@@ -146,7 +153,7 @@ function buildTable(
       darts: [...ordered.map((s) => s.dart), finisher.dart],
       length: ordered.length + 1,
       awkward: preferred === null ? 0 : awkwardSetups(ordered),
-      distance: preferred === null ? 0 : distanceToPreferred(finisher.dart, preferred),
+      distance: preferred === null ? 0 : missesPreferred(finisher.dart, preferred),
       cost,
       finish,
     };
@@ -189,9 +196,8 @@ function tableFor(
  *
  * Mit Lieblingsdoppel (nur Double-Out) gilt bei gleicher Dartzahl der Reihe nach:
  * 1. möglichst wenige Doppel/Bull als Vorbereitungsdarts,
- * 2. ein Enddoppel möglichst nah am Lieblingsdoppel (Abstand der Nummern; Bull nur, wenn es
- *    selbst das Lieblingsdoppel ist oder nichts anderes geht),
- * 3. die übliche Bewertung wie ohne Lieblingsdoppel.
+ * 2. der Weg endet auf dem Lieblingsdoppel, wenn das geht,
+ * 3. sonst die übliche Bewertung wie ohne Lieblingsdoppel (Standarddoppel D20, D16, D8 …).
  * Die Dartzahl ändert sich nie: Ein kürzerer Weg geht immer vor.
  */
 export function suggestCheckout(

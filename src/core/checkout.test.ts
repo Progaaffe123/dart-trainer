@@ -101,6 +101,55 @@ describe('suggestCheckout natural routes', () => {
   });
 });
 
+describe('suggestCheckout Standardwege mit Single statt Triple als Vorbereitung', () => {
+  it.each<[number, string[][]]>([
+    [5, [['S1', 'D2']]],
+    [7, [['S3', 'D2']]],
+    [9, [['S1', 'D4']]],
+    [17, [['S1', 'D8']]],
+    [19, [['S3', 'D8']]],
+    [25, [['S9', 'D8']]],
+    [35, [['S3', 'D16']]],
+    [41, [['S9', 'D16']]],
+    [42, [['S10', 'D16']]],
+    [43, [['S11', 'D16'], ['S3', 'D20']]],
+    [44, [['S12', 'D16'], ['S4', 'D20']]],
+    [45, [['S13', 'D16'], ['S5', 'D20']]],
+    [46, [['S6', 'D20'], ['S14', 'D16']]],
+    [47, [['S15', 'D16'], ['S7', 'D20']]],
+    [48, [['S16', 'D16'], ['S8', 'D20']]],
+    [51, [['S11', 'D20'], ['S19', 'D16']]],
+    [52, [['S12', 'D20'], ['S20', 'D16']]],
+    [54, [['S14', 'D20']]],
+    [56, [['S16', 'D20']]],
+    [57, [['S17', 'D20']]],
+    [58, [['S18', 'D20']]],
+    [59, [['S19', 'D20']]],
+    [103, [['T19', 'S6', 'D20'], ['T20', 'S3', 'D20']]],
+    [106, [['T20', 'S6', 'D20']]],
+    [109, [['T20', 'S9', 'D20']]],
+    [112, [['T20', 'S12', 'D20']]],
+    [113, [['T20', 'S13', 'D20']]],
+    [115, [['T20', 'S15', 'D20']]],
+  ])('Rest %i', (remaining, accepted) => {
+    expect(accepted).toContainEqual(labels(suggestCheckout(remaining, 3, 'double')));
+    if (accepted[0]?.length === 2) expect(accepted).toContainEqual(labels(suggestCheckout(remaining, 2, 'double')));
+  });
+
+  it('50 bleibt ein Dart auf Bull (weniger Darts gehen vor)', () => {
+    expect(labels(suggestCheckout(50, 2, 'double'))).toEqual(['BULL']);
+  });
+
+  it('41 bis 60 mit zwei oder drei Darts: nie ein Triple als Vorbereitung', () => {
+    for (let r = 41; r <= 60; r += 1) {
+      for (const darts of [2, 3] as const) {
+        const result = suggestCheckout(r, darts, 'double') ?? [];
+        expect(result.slice(0, -1).some(isTriple), `Rest ${String(r)} mit ${String(darts)} Darts`).toBe(false);
+      }
+    }
+  });
+});
+
 describe('suggestCheckout other out modes', () => {
   it('single-out finishes 3 with one dart on S3', () => {
     expect(labels(suggestCheckout(3, 1, 'single'))).toEqual(['S3']);
@@ -162,29 +211,40 @@ describe('suggestCheckout mit Lieblingsdoppel', () => {
   it.each([
     // [Rest, Darts, Lieblingsdoppel, erwarteter Weg]
     [32, 3, 16, ['D16']],
-    // Weniger Darts gehen vor: 40 bleibt ein Dart auf D20.
+    // Weniger Darts gehen vor: 40 bleibt ein Dart auf D20, 50 auf Bull, 30 auf D15.
     [40, 3, 16, ['D20']],
     [50, 3, 16, ['BULL']],
     [30, 3, 16, ['D15']],
     [48, 3, 16, ['S16', 'D16']],
+    [46, 3, 16, ['S14', 'D16']],
     [68, 3, 16, ['T12', 'D16']],
     [33, 3, 16, ['S1', 'D16']],
-    // Unter dem Lieblingsdoppel: das nächstgelegene erreichbare Doppel.
-    [31, 3, 16, ['S1', 'D15']],
-    // Kein Weg auf D16 ohne Doppel als Vorbereitung: dann das nächstgelegene Doppel.
-    [60, 2, 16, ['T10', 'D15']],
-    [72, 2, 16, ['T14', 'D15']],
-    // Kein Weg in die Nähe: der Standard bleibt.
+    [46, 3, 20, ['S6', 'D20']],
+    [52, 3, 20, ['S12', 'D20']],
+    [58, 3, 20, ['S18', 'D20']],
+    [56, 3, 20, ['S16', 'D20']],
     [100, 3, 16, ['T20', 'D20']],
     [170, 3, 16, ['T20', 'T20', 'BULL']],
-    // D8 ginge nur mit D20 als Vorbereitung; T14 D7 liegt eine Nummer daneben.
-    [56, 3, 8, ['T14', 'D7']],
-    [56, 3, 20, ['S16', 'D20']],
     [40, 2, 25, ['D20']],
     [60, 3, 25, ['S10', 'BULL']],
-    [62, 2, 25, ['T4', 'BULL']],
+    [62, 2, 25, ['S12', 'BULL']],
   ] as const)('Rest %i mit %i Darts, Lieblingsdoppel %i', (remaining, darts, preferred, expected) => {
     expect(labels(suggestCheckout(remaining, darts, 'double', preferred))).toEqual(expected);
+  });
+
+  it.each([
+    // Geht das Lieblingsdoppel nicht, gilt die Standard-Rangfolge (D20, D16, D8 …), keine Nachbarn wie D15/D17.
+    [16, [31, 54, 57, 58, 60, 66, 76]],
+    [8, [39, 41, 44, 47]],
+  ] as const)('Lieblingsdoppel D%i: ohne Weg darauf der Standardvorschlag', (preferred, rests) => {
+    for (const r of rests) {
+      for (const darts of [2, 3] as const) {
+        const result = labels(suggestCheckout(r, darts, 'double', preferred));
+        expect(result, `Rest ${String(r)} mit ${String(darts)} Darts`).toEqual(labels(suggestCheckout(r, darts, 'double')));
+        const end = result?.[result.length - 1];
+        expect([`D${String(preferred - 1)}`, `D${String(preferred + 1)}`]).not.toContain(end);
+      }
+    }
   });
 
   it('ohne Lieblingsdoppel (null) bleibt alles wie bisher', () => {

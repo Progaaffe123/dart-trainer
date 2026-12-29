@@ -66,8 +66,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       <fieldset className="choice" disabled={loading || saving}>
         <legend>Lieblingsdoppel</legend>
         <p className="hint">
-          Checkout-Vorschläge führen mit gleich vielen Darts auf dieses Doppel oder, wenn das nicht geht, auf das
-          nächstgelegene. Der Bot ist nicht betroffen.
+          Checkout-Vorschläge führen mit gleich vielen Darts auf dieses Doppel, sonst auf das übliche Standarddoppel
+          (D20, D16, D8 …). Der Bot ist nicht betroffen.
         </p>
         <div className="choice__options">
           {OPTIONS.map((value) => (

@@ -14,12 +14,20 @@ function t20(): Dart {
   return d.value;
 }
 
-/** Bot beginnt; nach zwei T20-Aufnahmen des Bots und Fehlwürfen von Andy steht der Bot auf 141 am Zug. */
-function botOn141(): StoredMatch {
+function hit(number: number, multiplier: 1 | 3): Dart {
+  const d = createDart(number, multiplier);
+  if (!d.ok) throw new Error('Testaufbau');
+  return d.value;
+}
+
+/** Bot beginnt; nach drei Aufnahmen des Bots und Fehlwürfen von Andy steht der Bot auf 52 am Zug. */
+function botOn52(): StoredMatch {
   const fresh = newMatch(CONFIG, 2);
   if (!fresh.ok) throw new Error('Testaufbau');
   let match: X01Match = fresh.value;
-  const darts = [t20(), t20(), t20(), MISS, MISS, MISS, t20(), t20(), t20(), MISS, MISS, MISS];
+  const misses = [MISS, MISS, MISS];
+  const to52 = [hit(19, 3), hit(20, 1), hit(12, 1)];
+  const darts = [t20(), t20(), t20(), ...misses, t20(), t20(), t20(), ...misses, ...to52, ...misses];
   for (const dart of darts) {
     const next = addEvent(match, { type: 'dart', dart });
     if (!next.ok) throw new Error('Testaufbau');
@@ -44,8 +52,9 @@ function botOn141(): StoredMatch {
 describe('Scoreboard Checkout-Vorschlag', () => {
   it('zeigt während des Bot-Zugs den Vorschlag des Bots auf seiner Karte, ohne Lieblingsdoppel', () => {
     const players = [{ id: 'a', name: 'Andy', createdAt: 'x' }];
-    render(<Scoreboard view={buildMatchView(botOn141(), players, { preferredDouble: 16 })} />);
-    expect(screen.getByLabelText('Bot Vorschlag')).toHaveTextContent(/^T20 T19 D12$/);
+    render(<Scoreboard view={buildMatchView(botOn52(), players, { preferredDouble: 16 })} />);
+    // Mit D16 hieße der Weg S20 D16; der Bot bekommt den Standard.
+    expect(screen.getByLabelText('Bot Vorschlag')).toHaveTextContent(/^S12 D20$/);
     expect(screen.getByLabelText('Andy Vorschlag')).toHaveTextContent(/^$/);
   });
 });

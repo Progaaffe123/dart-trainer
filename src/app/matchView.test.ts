@@ -261,20 +261,23 @@ describe('buildMatchView', () => {
       expect(buildMatchView(stored, PLAYERS).checkout).toEqual(['T19', 'D12']);
     });
 
-    it('führt einen Menschen mit Lieblingsdoppel zum nächstgelegenen Doppel', async () => {
-      const { stored } = await build([HUMAN], [...t20x3, ...t20x3]);
-      expect(buildMatchView(stored, PLAYERS, { preferredDouble: 16 }).checkout).toEqual(['T20', 'T17', 'D15']);
-      expect(buildMatchView(stored, PLAYERS, { preferredDouble: null }).checkout).toEqual(['T20', 'T19', 'D12']);
+    const to52 = [d(19, 3), d(20, 1), d(12, 1)];
+
+    it('führt einen Menschen mit Lieblingsdoppel auf dieses Doppel', async () => {
+      const { stored } = await build([HUMAN], [...t20x3, ...t20x3, ...to52]);
+      expect(buildMatchView(stored, PLAYERS).participants[0]?.remaining).toBe(52);
+      expect(buildMatchView(stored, PLAYERS, { preferredDouble: 16 }).checkout).toEqual(['S20', 'D16']);
+      expect(buildMatchView(stored, PLAYERS, { preferredDouble: null }).checkout).toEqual(['S12', 'D20']);
     });
 
     it('der Bot bekommt den Vorschlag ohne Lieblingsdoppel', async () => {
-      // Der Bot wirft zwei Aufnahmen mit T20, Andy jeweils drei Fehlwürfe: Der Bot steht auf 141.
+      // Der Bot kommt in drei Aufnahmen auf 52, Andy wirft jeweils drei Fehlwürfe.
       const misses = [MISS, MISS, MISS];
-      const { stored } = await build([BOT, HUMAN], [...t20x3, ...misses, ...t20x3, ...misses]);
+      const { stored } = await build([BOT, HUMAN], [...t20x3, ...misses, ...t20x3, ...misses, ...to52, ...misses]);
       const view = buildMatchView(stored, PLAYERS, { preferredDouble: 16 });
       expect(view.isBotTurn).toBe(true);
-      expect(view.participants[0]?.remaining).toBe(141);
-      expect(view.checkout).toEqual(['T20', 'T19', 'D12']);
+      expect(view.participants[0]?.remaining).toBe(52);
+      expect(view.checkout).toEqual(['S12', 'D20']);
     });
 
     it('ist null, wenn kein Finish möglich ist', async () => {

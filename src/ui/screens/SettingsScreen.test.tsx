@@ -25,7 +25,7 @@ describe('SettingsScreen', () => {
     });
     const names = screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent);
     expect(names).toEqual(['Keins', ...Array.from({ length: 20 }, (_, i) => `D${String(i + 1)}`), 'Bull']);
-    expect(screen.getByText(/Der Bot ist nicht betroffen/)).toBeInTheDocument();
+    expect(screen.getByText(/Der Bot ist nicht betroffen/)).toHaveTextContent('sonst auf das übliche Standarddoppel');
   });
 
   it('speichert die Wahl sofort und zeigt sie beim nächsten Öffnen wieder', async () => {
