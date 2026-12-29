@@ -26,6 +26,18 @@ describe('Dexie-Sicherung', () => {
     expect(r.ok && r.value.skipped.map((s) => s.id)).toEqual(['x', 'kaputt', 'auch', 'app']);
   });
 
+  it('nennt dem Plan die unlesbaren Datensätze, damit ihr Ersetzen nicht unbemerkt bleibt', async () => {
+    const store = freshStore();
+    await store.db.matches.put({ id: 'm1' });
+    const seen: string[] = [];
+    await store.backup.update((_, unreadable) => {
+      seen.push(...unreadable);
+      return full;
+    });
+    expect(seen).toEqual(['m1']);
+    expect(await store.matches.get('m1')).toEqual({ ok: true, value: storedMatch('m1') });
+  });
+
   it('nimmt beim Schreibfehler alles zurück: ganz oder gar nicht', async () => {
     const store = freshStore();
     const quota = new Error('voll');

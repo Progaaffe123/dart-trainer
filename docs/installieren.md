@@ -26,4 +26,4 @@ Alle Spiele und Spieler liegen nur auf diesem Gerät (im Speicher von Safari/der
 2. Wähle **In Dateien sichern**, am besten in iCloud Drive. Dann liegt die Datei nicht nur auf diesem Gerät.
 3. Zum Zurückholen tippst du auf **Sicherung → Datei auswählen**, wählst die Datei und bestätigst mit **Einspielen**.
 
-Beim Einspielen wird nichts gelöscht: Neue Spiele kommen dazu, und bei Spielen, die es schon gibt, zählt der neuere Stand. So bringst du auch die Spiele von iPhone und iPad zusammen. Eine Sicherung entsteht nur, wenn du sie selbst erstellst.
+Beim Einspielen wird nichts gelöscht: Neue Spiele kommen dazu, und bei Spielen, die es schon gibt, ersetzt die Sicherung den Stand auf dem Gerät nur, wenn sie ihn weiterführt. So bringst du auch die Spiele von iPhone und iPad zusammen. Eine Sicherung entsteht nur, wenn du sie selbst erstellst.

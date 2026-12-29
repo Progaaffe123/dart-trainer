@@ -76,7 +76,11 @@ describe('BackupService', () => {
       playersAdded: 1,
       gamesAdded: 2,
       gamesUpdated: 0,
+      gamesRepaired: 0,
       gamesKept: 0,
+      gamesDiverged: 0,
+      gamesWithoutPlayer: 0,
+      playersMatched: [],
       settingsTaken: true,
     });
     expect(await target.players.list()).toEqual({ ok: true, value: [] });

@@ -114,7 +114,7 @@ export interface BackupRepository {
   readAll(): Promise<Result<{ data: DataSet; skipped: SkippedRecord[] }, StorageError>>;
   /**
    * Gibt `plan` den aktuellen Stand und schreibt, was er zurückgibt, in einem Zug: alles oder
-   * nichts. Nicht genannte Datensätze (und `settings: null`) bleiben unverändert.
+   * nichts. `unreadable` nennt die ids unlesbarer Datensätze. Nicht genannte Datensätze (und `settings: null`) bleiben unverändert.
    */
-  update(plan: (current: DataSet) => DataSet): Promise<Result<void, StorageError>>;
+  update(plan: (current: DataSet, unreadable: ReadonlySet<string>) => DataSet): Promise<Result<void, StorageError>>;
 }

@@ -97,6 +97,30 @@ describe('BackupScreen: Sichern', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('1 Eintrag auf diesem Gerät ist nicht lesbar');
   });
 
+  it('die Warnung vor fehlenden Einträgen bleibt auch nach dem zweiten Tipp', async () => {
+    deliver.mockResolvedValueOnce({ status: 'needsTap' }).mockResolvedValueOnce({ status: 'shared' });
+    const store = await filled();
+    store.backup.readAll = () => Promise.resolve({ ok: true, value: { data, skipped: [{ id: 'x', message: 'kaputt' }] } });
+    const { user } = renderBackup(store);
+    await user.click(saveButton());
+    await user.click(await screen.findByRole('button', { name: 'Datei jetzt speichern' }));
+    expect(await screen.findByText(/^Gesichert/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('1 Eintrag auf diesem Gerät ist nicht lesbar');
+  });
+
+  it('nach dem Einspielen wird keine vorher erstellte Datei mehr angeboten', async () => {
+    deliver.mockResolvedValue({ status: 'needsTap' });
+    const store = createInMemoryStore();
+    await store.players.save({ id: 'x', name: 'Bea', createdAt: '2026-12-21T09:00:00.000Z' });
+    const { user } = renderBackup(store);
+    await user.click(saveButton());
+    await screen.findByRole('button', { name: 'Datei jetzt speichern' });
+    await user.upload(picker(), backupFile());
+    await user.click(await screen.findByRole('button', { name: 'Einspielen' }));
+    await screen.findByText(/^Eingespielt/);
+    expect(saveButton()).toBeInTheDocument();
+  });
+
   it('meldet, dass es nichts zu sichern gibt', async () => {
     const { user } = renderBackup();
     await user.click(saveButton());
@@ -111,12 +135,12 @@ describe('BackupScreen: Einspielen', () => {
     await user.upload(picker(), backupFile());
     expect(await screen.findByText('2 Spiele kommen dazu.')).toBeInTheDocument();
     expect(screen.getByText('1 Spieler kommt dazu.')).toBeInTheDocument();
-    expect(screen.getByText('Dein Lieblingsdoppel wird übernommen.')).toBeInTheDocument();
+    expect(screen.getByText('Deine Einstellungen werden übernommen.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Sicherung vom 24\.12\.2026/ })).toBeInTheDocument();
     expect(await store.players.list()).toEqual({ ok: true, value: [] });
 
     await user.click(screen.getByRole('button', { name: 'Einspielen' }));
-    expect(await screen.findByText(/Eingespielt/)).toHaveTextContent('2 Spiele neu');
+    expect(await screen.findByText(/Eingespielt/)).toHaveTextContent('Eingespielt: 2 Spiele neu, 1 Spieler neu, Einstellungen übernommen.');
     expect(await store.backup.readAll()).toEqual({ ok: true, value: { data, skipped: [] } });
     expect(screen.queryByRole('button', { name: 'Einspielen' })).not.toBeInTheDocument();
   });
@@ -128,9 +152,32 @@ describe('BackupScreen: Einspielen', () => {
     const { user } = renderBackup(store);
     await user.upload(picker(), backupFile());
     expect(
-      await screen.findByText('1 Spiel auf diesem Gerät wird durch den neueren Stand aus der Sicherung ersetzt.'),
+      await screen.findByText('1 Spiel auf diesem Gerät wird durch den weiteren Stand aus der Sicherung ersetzt.'),
     ).toBeInTheDocument();
     expect(screen.getByText('1 Spiel ist schon da und bleibt unverändert.')).toBeInTheDocument();
+  });
+
+  it('zeigt vor dem Einspielen, wessen Spiele zugeordnet, repariert oder nicht übernommen werden', async () => {
+    const store = createInMemoryStore();
+    await store.players.save({ id: 'ipad', name: 'Andy', createdAt: '2026-12-01T09:00:00.000Z' });
+    const other = storedGame('g1');
+    await store.games.save({ ...other, game: { ...other.game, darts: [...other.game.darts].reverse() } });
+    const original = { ...store.backup };
+    store.backup.readAll = async () => {
+      const r = await original.readAll();
+      return r.ok ? { ok: true, value: { ...r.value, skipped: [{ id: 'm1', message: 'kaputt' }] } } : r;
+    };
+    const { user } = renderBackup(store);
+    await user.upload(picker(), backupFile());
+    expect(await screen.findByText('Spiele von „Andy“ werden dem Spieler mit gleichem Namen auf diesem Gerät zugeordnet.')).toBeInTheDocument();
+    expect(screen.getByText('1 Spiel ist auf diesem Gerät nicht lesbar und wird aus der Sicherung wiederhergestellt.')).toBeInTheDocument();
+    expect(screen.getByText('1 Spiel wurde auf diesem Gerät anders weitergespielt. Hier bleibt der Stand dieses Geräts.')).toBeInTheDocument();
+  });
+
+  it('sagt, wenn zu Spielen der Spieler fehlt', async () => {
+    const { user } = renderBackup();
+    await user.upload(picker(), backupFile(serializeBackup({ ...data, players: [] }, '2026-12-24T18:30:00.000Z')));
+    expect(await screen.findByText('Bei 2 Spielen fehlt der Spieler in der Sicherung. Sie zeigen „Unbekannter Spieler“.')).toBeInTheDocument();
   });
 
   it('Abbrechen verwirft die Vorschau, ohne etwas zu ändern', async () => {

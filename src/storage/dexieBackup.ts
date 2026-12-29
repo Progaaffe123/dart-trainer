@@ -33,7 +33,8 @@ export function createBackup(db: DartDb): BackupRepository {
       guard(() =>
         // Ein Fehler beim Schreiben bricht die Transaktion ab und nimmt alles zurück.
         db.transaction('rw', tables, async (): Promise<Result<void, StorageError>> => {
-          const checked = validateDataSet(plan((await readTables(db)).data));
+          const { data, skipped } = await readTables(db);
+          const checked = validateDataSet(plan(data, new Set(skipped.map((s) => s.id))));
           if (!checked.ok) return checked;
           const { players, matches, games, settings } = checked.value;
           for (const player of players) await db.players.put(player);

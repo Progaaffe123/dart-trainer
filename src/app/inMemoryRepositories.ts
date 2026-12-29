@@ -120,7 +120,8 @@ export function createInMemoryStore(): InMemoryStore {
     backup: {
       readAll: () => Promise.resolve(ok(readAll())),
       update: (plan) => {
-        const checked = validateDataSet(plan(readAll().data));
+        const { data, skipped } = readAll();
+        const checked = validateDataSet(plan(data, new Set(skipped.map((s) => s.id))));
         if (!checked.ok) return Promise.resolve(checked);
         for (const p of checked.value.players) players.set(p.id, p);
         matches.putAll(checked.value.matches);

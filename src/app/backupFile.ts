@@ -1,13 +1,13 @@
 import { err, ok, type Result } from '../core/result';
 import type { AppError, InvalidBackupReason } from './appError';
-import type { DataSet, Settings, StorageError } from './ports';
+import { GAME_SCHEMA_VERSION, MATCH_SCHEMA_VERSION, type DataSet, type Settings, type StorageError } from './ports';
 import { isNumber, isRecord, isString, type Raw } from './recordParsing';
-import { settingsRecord, validateSettings } from './validateSettings';
+import { SETTINGS_SCHEMA_VERSION, settingsRecord, validateSettings } from './validateSettings';
 import { validateStoredGame } from './validateStoredGame';
 import { validatePlayer, validateStoredMatch } from './validateStoredMatch';
 
 export const BACKUP_FORMAT = 'andys-darts-backup';
-/** Erhöhen, sobald ein Abschnitt dazukommt; ältere App-Versionen lehnen die Datei dann verständlich ab. */
+/** Erhöhen, sobald ein Abschnitt oder eine Spielart in `games` dazukommt; ältere App-Versionen lehnen die Datei dann verständlich ab. */
 export const BACKUP_FORMAT_VERSION = 1;
 
 const KNOWN_KEYS: readonly string[] = [
@@ -73,6 +73,21 @@ function parseSettings(raw: Raw): { value: Settings | null; unreadable: number }
   return checked.ok ? { value: checked.value, unreadable: 0 } : { value: null, unreadable: 1 };
 }
 
+function isNewerThan(version: number): (entry: unknown) => boolean {
+  return (entry) => isRecord(entry) && isNumber(entry.schemaVersion) && entry.schemaVersion > version;
+}
+
+/** Datensätze aus einer neueren App sind nicht beschädigt; die App muss nur aktualisiert werden. */
+function hasNewerRecords(raw: Raw): boolean {
+  const some = (section: unknown, version: number): boolean =>
+    Array.isArray(section) && section.some(isNewerThan(version));
+  return (
+    some(raw.matches, MATCH_SCHEMA_VERSION) ||
+    some(raw.games, GAME_SCHEMA_VERSION) ||
+    isNewerThan(SETTINGS_SCHEMA_VERSION)(raw.settings)
+  );
+}
+
 /**
  * Prüft eine Sicherungsdatei vollständig. Stimmt der Aufbau nicht, wird sie ganz abgelehnt;
  * einzelne unlesbare Einträge werden ausgelassen und gezählt, damit der Rest rettbar bleibt.
@@ -82,7 +97,8 @@ export function parseBackup(text: string): Result<Backup, AppError> {
   if (!isRecord(raw) || raw.format !== BACKUP_FORMAT) return invalid('NOT_BACKUP');
   const { formatVersion, createdAt } = raw;
   if (!isNumber(formatVersion) || formatVersion < 1) return invalid('DAMAGED');
-  if (formatVersion > BACKUP_FORMAT_VERSION || Object.keys(raw).some((key) => !KNOWN_KEYS.includes(key))) {
+  const hasUnknownSection = Object.keys(raw).some((key) => !KNOWN_KEYS.includes(key));
+  if (formatVersion > BACKUP_FORMAT_VERSION || hasUnknownSection || hasNewerRecords(raw)) {
     return invalid('NEWER_VERSION');
   }
   const players = parseSection(raw.players, validatePlayer);

@@ -58,14 +58,16 @@ export class BackupService {
     if (!backup.ok) return backup;
     const read = await this.repository.readAll();
     if (!read.ok) return err({ code: 'STORAGE', error: read.error });
-    return ok({ backup: backup.value, summary: mergeData(read.value.data, backup.value.data).summary });
+    const { data, skipped } = read.value;
+    const plan = mergeData(data, backup.value.data, new Set(skipped.map((s) => s.id)));
+    return ok({ backup: backup.value, summary: plan.summary });
   }
 
   /** Spielt die Sicherung ganz oder gar nicht ein, gerechnet mit dem Stand im Moment des Schreibens. */
   async restore(backup: Backup): Promise<Result<MergeSummary, AppError>> {
     let summary = mergeData(backup.data, backup.data).summary;
-    const written = await this.repository.update((current) => {
-      const plan = mergeData(current, backup.data);
+    const written = await this.repository.update((current, unreadable) => {
+      const plan = mergeData(current, backup.data, unreadable);
       summary = plan.summary;
       return plan.write;
     });

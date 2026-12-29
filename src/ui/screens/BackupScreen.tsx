@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { describeAppError } from '../../app/appError';
 import { changesNothing, type MergeSummary } from '../../app/backupMerge';
 import type { BackupPreview } from '../../app/backupService';
@@ -10,6 +10,8 @@ interface ReadyFile {
   file: File;
   /** Umfang als Text, z. B. „2 Spiele und 1 Spieler“. */
   content: string;
+  /** Hinweis auf Einträge, die in der Datei fehlen; bleibt bis zum Schluss sichtbar. */
+  warning: string | null;
 }
 
 const games = (n: number): string => (n === 1 ? '1 Spiel' : `${String(n)} Spiele`);
@@ -21,7 +23,17 @@ function describePreview({ summary: s, backup }: BackupPreview): string[] {
   if (s.gamesAdded > 0) lines.push(`${games(s.gamesAdded)} ${verb(s.gamesAdded, 'kommt', 'kommen')} dazu.`);
   if (s.gamesUpdated > 0) {
     lines.push(
-      `${games(s.gamesUpdated)} auf diesem Gerät ${verb(s.gamesUpdated, 'wird', 'werden')} durch den neueren Stand aus der Sicherung ersetzt.`,
+      `${games(s.gamesUpdated)} auf diesem Gerät ${verb(s.gamesUpdated, 'wird', 'werden')} durch den weiteren Stand aus der Sicherung ersetzt.`,
+    );
+  }
+  if (s.gamesRepaired > 0) {
+    lines.push(
+      `${games(s.gamesRepaired)} ${verb(s.gamesRepaired, 'ist auf diesem Gerät nicht lesbar und wird', 'sind auf diesem Gerät nicht lesbar und werden')} aus der Sicherung wiederhergestellt.`,
+    );
+  }
+  if (s.gamesDiverged > 0) {
+    lines.push(
+      `${games(s.gamesDiverged)} ${verb(s.gamesDiverged, 'wurde', 'wurden')} auf diesem Gerät anders weitergespielt. Hier bleibt der Stand dieses Geräts.`,
     );
   }
   if (s.gamesKept > 0) {
@@ -32,7 +44,17 @@ function describePreview({ summary: s, backup }: BackupPreview): string[] {
   if (s.playersAdded > 0) {
     lines.push(`${String(s.playersAdded)} Spieler ${verb(s.playersAdded, 'kommt', 'kommen')} dazu.`);
   }
-  if (s.settingsTaken) lines.push('Dein Lieblingsdoppel wird übernommen.');
+  if (s.playersMatched.length > 0) {
+    const names = s.playersMatched.map((name) => `„${name}“`).join(', ');
+    lines.push(`Spiele von ${names} werden dem Spieler mit gleichem Namen auf diesem Gerät zugeordnet.`);
+  }
+  if (s.gamesWithoutPlayer > 0) {
+    const where = s.gamesWithoutPlayer === 1 ? '1 Spiel' : `${String(s.gamesWithoutPlayer)} Spielen`;
+    lines.push(
+      `Bei ${where} fehlt der Spieler in der Sicherung. ${verb(s.gamesWithoutPlayer, 'Es zeigt', 'Sie zeigen')} „Unbekannter Spieler“.`,
+    );
+  }
+  if (s.settingsTaken) lines.push('Deine Einstellungen werden übernommen.');
   if (backup.unreadable > 0) {
     lines.push(
       `${entries(backup.unreadable)} der Sicherung ${verb(backup.unreadable, 'ist nicht lesbar und wird', 'sind nicht lesbar und werden')} ausgelassen.`,
@@ -42,7 +64,13 @@ function describePreview({ summary: s, backup }: BackupPreview): string[] {
 }
 
 function describeRestored(s: MergeSummary): string {
-  return `Eingespielt: ${games(s.gamesAdded)} neu, ${String(s.gamesUpdated)} aktualisiert, ${String(s.playersAdded)} Spieler neu.`;
+  const parts: string[] = [];
+  if (s.gamesAdded > 0) parts.push(`${games(s.gamesAdded)} neu`);
+  if (s.gamesUpdated > 0) parts.push(`${games(s.gamesUpdated)} aktualisiert`);
+  if (s.gamesRepaired > 0) parts.push(`${games(s.gamesRepaired)} wiederhergestellt`);
+  if (s.playersAdded > 0) parts.push(`${String(s.playersAdded)} Spieler neu`);
+  if (s.settingsTaken) parts.push('Einstellungen übernommen');
+  return parts.length === 0 ? 'Es war schon alles da, nichts wurde verändert.' : `Eingespielt: ${parts.join(', ')}.`;
 }
 
 function formatDate(iso: string): string {
@@ -63,6 +91,12 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
   const [ready, setReady] = useState<ReadyFile | null>(null);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
+
+  // Auf dem iPhone kann der Bildschirm gescrollt sein; Meldungen dürfen nicht ungesehen bleiben.
+  useEffect(() => {
+    if (error !== null || status !== null) messages.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, status]);
 
   /** Eine Aktion zur Zeit; alte Meldungen verschwinden, bevor die neue beginnt. */
   const run = async (action: () => Promise<void>) => {
@@ -78,6 +112,10 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
 
   const deliver = async (next: ReadyFile, secondTap: boolean) => {
     const delivery = await deliverFile(next.file);
+    const fail = (message: string) => {
+      setError(next.warning === null ? message : `${message} ${next.warning}`);
+    };
+    setError(next.warning);
     setReady(delivery.status === 'needsTap' ? next : null);
     switch (delivery.status) {
       case 'shared':
@@ -90,11 +128,11 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
         setStatus('Abgebrochen. Die Sicherung wurde nicht gespeichert.');
         break;
       case 'needsTap':
-        if (secondTap) setError('Das Teilen-Menü ließ sich nicht öffnen. Bitte die App neu starten und es noch einmal versuchen.');
+        if (secondTap) fail('Das Teilen-Menü ließ sich nicht öffnen. Bitte die App neu starten und es noch einmal versuchen.');
         else setStatus('Die Sicherung ist fertig. Tippe auf „Datei jetzt speichern“.');
         break;
       case 'failed':
-        setError(`Die Sicherung konnte nicht gespeichert werden: ${delivery.message}`);
+        fail(`Die Sicherung konnte nicht gespeichert werden: ${delivery.message}`);
         break;
     }
   };
@@ -112,12 +150,11 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
       }
       const { fileName, content, players, games: count, skipped } = created.value;
       const file = new File([content], fileName, { type: 'application/json' });
-      if (skipped > 0) {
-        setError(
-          `${entries(skipped)} auf diesem Gerät ${verb(skipped, 'ist nicht lesbar und fehlt', 'sind nicht lesbar und fehlen')} in der Sicherung.`,
-        );
-      }
-      await deliver({ file, content: `${games(count)} und ${String(players)} Spieler` }, false);
+      const warning =
+        skipped === 0
+          ? null
+          : `${entries(skipped)} auf diesem Gerät ${verb(skipped, 'ist nicht lesbar und fehlt', 'sind nicht lesbar und fehlen')} in der Sicherung.`;
+      await deliver({ file, content: `${games(count)} und ${String(players)} Spieler`, warning }, false);
     });
 
   const choose = (file: File) =>
@@ -143,6 +180,8 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
         return;
       }
       setPreview(null);
+      // Eine vorher erstellte Datei kennt die eingespielten Spiele nicht.
+      setReady(null);
       setStatus(describeRestored(restored.value));
     });
 
@@ -152,17 +191,19 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
         ← Zurück
       </button>
       <h1>Sicherung</h1>
-      {error !== null && (
-        <ErrorBanner
-          message={error}
-          onDismiss={() => {
-            setError(null);
-          }}
-        />
-      )}
-      <p className="hint" role="status">
-        {status ?? ''}
-      </p>
+      <div ref={messages} className="stack">
+        {error !== null && (
+          <ErrorBanner
+            message={error}
+            onDismiss={() => {
+              setError(null);
+            }}
+          />
+        )}
+        <p className="hint" role="status">
+          {status ?? ''}
+        </p>
+      </div>
       <section className="stack">
         <h2>Sichern</h2>
         <p className="hint">
@@ -219,9 +260,13 @@ interface PreviewCardProps {
 
 function PreviewCard({ preview, busy, onRestore, onCancel }: PreviewCardProps) {
   const nothing = changesNothing(preview.summary);
-  const complete = nothing && preview.backup.unreadable === 0;
+  const complete = nothing && preview.backup.unreadable === 0 && preview.summary.gamesDiverged === 0;
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   return (
-    <div className="list__item stack">
+    <div ref={card} className="list__item stack">
       <h3 className="preview__title">Sicherung vom {formatDate(preview.backup.createdAt)}</h3>
       {complete ? (
         <p className="preview__line">Alles aus dieser Sicherung ist schon auf diesem Gerät. Es gibt nichts einzuspielen.</p>
