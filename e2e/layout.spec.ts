@@ -150,3 +150,31 @@ test('andere Bildschirme beginnen unterhalb der Statusleiste', async ({ page }) 
   await page.getByRole('button', { name: 'Neues Spiel' }).click();
   await expectBelowInset();
 });
+
+/* Der längste übliche Vorschlag (170: T20 T20 BULL) muss bei vier Spielern ungekürzt auf die Karte passen. */
+for (const { name, width, height, insets } of VIEWPORTS) {
+  test.describe(name, () => {
+    test.use({ viewport: { width, height } });
+
+    test('langer grüner Vorschlag bei 4 Teilnehmern passt ohne Abschneiden', async ({ page }) => {
+      await simulateSafeArea(page, insets);
+      await page.goto('/');
+      await addPlayer(page);
+      await page.getByRole('radio', { name: '301' }).click();
+      await page.getByRole('button', { name: 'Sets erhöhen' }).click();
+      await page.getByRole('button', { name: 'Schwer' }).click();
+      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Bot hinzufügen' }).click();
+      await page.getByRole('button', { name: 'Spiel starten' }).click();
+      await page.getByRole('switch', { name: 'Summe' }).click();
+      for (const digit of ['1', '3', '1']) await page.getByRole('button', { name: digit, exact: true }).click();
+      await page.getByRole('button', { name: 'OK' }).click();
+      await expect(page.getByLabel('Andy Rest')).toHaveText('170');
+      const andy = page.getByRole('listitem').filter({ hasText: 'Andy' });
+      await expect(andy).toHaveAttribute('aria-current', 'true', { timeout: 30_000 });
+      await expect(page.getByLabel('Andy Vorschlag')).toHaveText('T20 T20 BULL');
+      await expectFits(page, height, insets);
+      await page.getByRole('switch', { name: 'Summe' }).click();
+      await expectFits(page, height, insets);
+    });
+  });
+}
