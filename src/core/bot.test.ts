@@ -268,6 +268,16 @@ describe('Streumodell', () => {
       expect(off).toBeGreaterThanOrEqual(0.05);
       expect(off).toBeLessThanOrEqual(0.1);
     });
+
+    it('trifft öfter S20 als jeden Nachbarn einzeln', () => {
+      expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S1'));
+      expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S5'));
+    });
+
+    it('landet so gut wie nie im Doppelring', () => {
+      const doubles = [...dist].filter(([label]) => label.startsWith('D') || label === 'BULL');
+      expect(doubles.reduce((sum, [, p]) => sum + p, 0)).toBeLessThan(0.01);
+    });
   });
 
   describe.each([
@@ -296,6 +306,15 @@ describe('Streumodell', () => {
   it.each([55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
     for (const number of [20, 19, 3]) {
       expect(share(distribution(d(number, 3), average, 102), 'MISS')).toBe(0);
+    }
+  });
+
+  // Ø 20 liegt unterhalb von Leicht (Anfänger-Streuung): deutlich öfter neben der Scheibe als Ø 35.
+  it('Ø 20 (gespeicherter Altwert): 5 bis 12 % ganz neben die Scheibe', () => {
+    for (const number of [20, 19, 3]) {
+      const miss = share(distribution(d(number, 3), 20, 102), 'MISS');
+      expect(miss).toBeGreaterThanOrEqual(0.05);
+      expect(miss).toBeLessThanOrEqual(0.12);
     }
   });
 
@@ -502,9 +521,9 @@ function finishPhase(targetAverage: number, legs: number, seed: number): number[
 }
 
 describe('Finish-Phase', () => {
-  it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 15 Darts', () => {
+  it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 30 Darts', () => {
     const phase = finishPhase(botSkillForLevel('leicht').targetAverage, 300, 41);
-    expect(phase.reduce((a, b) => a + b, 0) / phase.length).toBeGreaterThanOrEqual(15);
+    expect(phase.reduce((a, b) => a + b, 0) / phase.length).toBeGreaterThanOrEqual(30);
     expect(Math.min(...phase)).toBeGreaterThanOrEqual(1);
   });
 });
