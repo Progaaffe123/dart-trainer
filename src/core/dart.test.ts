@@ -7,6 +7,7 @@ import {
   dartScore,
   isDouble,
   isTriple,
+  parseDart,
   type Dart,
   type Multiplier,
 } from './dart';
@@ -102,5 +103,25 @@ describe('BOARD_ORDER', () => {
   it('enthält die 20 Felder in Scheibenreihenfolge', () => {
     expect(BOARD_ORDER).toEqual([20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]);
     expect([...BOARD_ORDER].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+});
+
+describe('parseDart', () => {
+  it.each<[unknown, Dart]>([
+    [{ kind: 'miss' }, MISS],
+    [{ kind: 'hit', number: 20, multiplier: 3, extra: 1 }, { kind: 'hit', number: 20, multiplier: 3 }],
+  ])('liest %o', (raw, dart) => {
+    expect(parseDart(raw)).toEqual({ ok: true, value: dart });
+  });
+
+  it.each<[unknown]>([[null], ['T20'], [{}], [{ kind: 'hit', number: '20', multiplier: 1 }], [{ kind: 'hit', number: 20, multiplier: 4 }]])(
+    'meldet kaputte Struktur: %o',
+    (raw) => {
+      expect(parseDart(raw)).toEqual({ ok: false, error: { code: 'MALFORMED_DART' } });
+    },
+  );
+
+  it('meldet unmögliche Felder', () => {
+    expect(parseDart({ kind: 'hit', number: 25, multiplier: 3 })).toEqual({ ok: false, error: { code: 'TRIPLE_BULL' } });
   });
 });
