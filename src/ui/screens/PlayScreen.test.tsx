@@ -1036,3 +1036,94 @@ describe('PlayScreen Spielstand aus der früheren Version', () => {
     expect(saved.ok && saved.value.eventOrigins.slice(9)).toEqual(['bot', 'bot', 'bot']);
   });
 });
+
+describe('PlayScreen Spiel abbrechen', () => {
+  const dialog = () => screen.getByRole('dialog', { name: 'Spiel abbrechen?' });
+
+  it('fragt in der App nach; Weiterspielen schließt die Frage und ändert nichts', async () => {
+    const { user, matchService, matchId, onHome } = await setup();
+    await user.click(key('20'));
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    expect(dialog()).toHaveTextContent('Das Spiel wird nicht gewertet.');
+    expect(within(dialog()).getByRole('button', { name: 'Weiterspielen' })).toHaveFocus();
+    // Solange die Frage offen ist, zählt kein Tipp auf die Tastatur.
+    expect(key('20')).toBeDisabled();
+    await user.click(within(dialog()).getByRole('button', { name: 'Weiterspielen' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onHome).not.toHaveBeenCalled();
+    const loaded = await matchService.load(matchId);
+    expect(loaded.ok && loaded.value.abortedAt).toBeNull();
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent('461');
+  });
+
+  it('Escape schließt die Frage wie Weiterspielen', async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('Spiel beenden speichert den Abbruch samt aller Darts und geht zur Startseite', async () => {
+    const { user, matchService, matchId, onHome } = await setup();
+    await user.click(key('20'));
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Spiel beenden' }));
+    await waitFor(() => {
+      expect(onHome).toHaveBeenCalledOnce();
+    });
+    const loaded = await matchService.load(matchId);
+    expect(loaded.ok && loaded.value.abortedAt).not.toBeNull();
+    expect(loaded.ok && loaded.value.match.events).toHaveLength(1);
+    expect(await matchService.resume()).toEqual({ ok: true, value: { match: null, skipped: [] } });
+  });
+
+  it('wartende Eingaben werden vor dem Abbruch gespeichert', async () => {
+    const { user, control, matchService, matchId, onHome } = await setup();
+    const release = slowSaves(control);
+    await user.click(key('20'));
+    await user.click(key('19'));
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Spiel beenden' }));
+    expect(onHome).not.toHaveBeenCalled();
+    await release();
+    await waitFor(() => {
+      expect(onHome).toHaveBeenCalledOnce();
+    });
+    const loaded = await matchService.load(matchId);
+    expect(loaded.ok && loaded.value.match.events).toHaveLength(2);
+    expect(loaded.ok && loaded.value.abortedAt).not.toBeNull();
+  });
+
+  it('Speicherfehler: verständliche Meldung, das Spiel läuft weiter', async () => {
+    const { user, control, matchService, matchId, onHome } = await setup();
+    control.failSave = true;
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Spiel beenden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Das Spiel wurde nicht abgebrochen: Speichern oder Laden ist fehlgeschlagen: Speicher voll.',
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onHome).not.toHaveBeenCalled();
+    const loaded = await matchService.load(matchId);
+    expect(loaded.ok && loaded.value.abortedAt).toBeNull();
+    control.failSave = false;
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent('481');
+  });
+
+  it('der Bot wirft nicht weiter, solange die Frage offen ist', async () => {
+    const { user, matchService } = await setup({ withBot: true, fakeTimers: true });
+    for (let i = 0; i < 3; i++) {
+      await user.click(key('20'));
+      await advance(0);
+    }
+    const spy = vi.spyOn(matchService, 'playBotDart');
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await advance(BOT_DELAY_MS * 3);
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(within(dialog()).getByRole('button', { name: 'Weiterspielen' }));
+    await advance(BOT_DELAY_MS);
+    expect(spy).toHaveBeenCalledOnce();
+  });
+});

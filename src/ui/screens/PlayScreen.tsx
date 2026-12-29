@@ -5,6 +5,7 @@ import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matc
 import type { Player, Settings, StoredMatch } from '../../app/ports';
 import { DEFAULT_SETTINGS, describeSettingsLoadError } from '../../app/settingsService';
 import { dartLabel, type Dart } from '../../core/dart';
+import { AbortDialog } from '../components/AbortDialog';
 import { DartPad } from '../components/DartPad';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Scoreboard } from '../components/Scoreboard';
@@ -32,9 +33,11 @@ interface PendingTotal {
 }
 
 /** Speicherfehler bei einer Eingabe: der Wurf ist weder gespeichert noch gezählt. */
-function describeFailure(what: string, failure: Failure): string {
+function describeFailure(input: QueuedInput, failure: Failure): string {
   if ('thrown' in failure) return `Unerwarteter Fehler: ${failure.thrown} Es wurde nichts verändert.`;
   const text = describeAppError(failure.error);
+  if (input.kind === 'abort') return `Das Spiel wurde nicht abgebrochen: ${text}`;
+  const what = input.label;
   return failure.error.code === 'STORAGE' ? `Nicht gespeichert: ${what} wurde nicht gezählt. ${text}` : text;
 }
 
@@ -82,6 +85,10 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [totalMode, setTotalMode] = useState(false);
   const [totalText, setTotalText] = useState('');
   const [pending, setPending] = useState<PendingTotal | null>(null);
+  /** Die Frage „Spiel abbrechen?“ ist offen: Tastatur und Bot pausieren. */
+  const [confirmingAbort, setConfirmingAbort] = useState(false);
+  /** Der Abbruch ist gespeichert; danach geht es zur Startseite. */
+  const [aborted, setAborted] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -114,6 +121,10 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
       new InputQueue({
         size: setQueued,
         saved: (input, next) => {
+          if (input.kind === 'abort') {
+            setAborted(true);
+            return;
+          }
           setStored(next);
           // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
           setHolding(input.kind === 'bot' && isBotCheckout(next));
@@ -122,7 +133,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
         },
         failed: (input, failure, lost) => {
           const storage = 'error' in failure && failure.error.code === 'STORAGE';
-          setError(describeFailure(input.label, failure) + describeLost(lost));
+          setError(describeFailure(input, failure) + describeLost(lost));
           markStorageWarning(storage);
           // Sonst würde der nächste Bot-Wurf die Meldung gleich wieder löschen.
           if (storage || input.kind === 'bot') setBotStalled(true);
@@ -153,18 +164,22 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     };
   }, [holding]);
 
+  useEffect(() => {
+    if (aborted) onHome();
+  }, [aborted, onHome]);
+
   const busy = queued > 0;
   const isBotTurn = view?.isBotTurn === true;
   useEffect(() => {
-    // Der Bot wartet, bis alle Eingaben gespeichert sind.
-    if (!isBotTurn || busy || botStalled) return;
+    // Der Bot wartet, bis alle Eingaben gespeichert sind und niemand gerade abbrechen will.
+    if (!isBotTurn || busy || botStalled || confirmingAbort || aborted) return;
     const timer = setTimeout(() => {
       submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
     }, BOT_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [isBotTurn, busy, botStalled, stored, matchService, matchId, submit]);
+  }, [isBotTurn, busy, botStalled, confirmingAbort, aborted, stored, matchService, matchId, submit]);
 
   if (view === null) {
     return (
@@ -260,7 +275,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   }
 
   /** Nur wenn niemand etwas eintippen darf; während des Speicherns wird eingereiht. */
-  const locked = holding || view.isBotTurn;
+  const locked = holding || view.isBotTurn || confirmingAbort || aborted;
   const current = view.participants[view.currentPlayer];
   const botName = current?.name ?? '';
 
@@ -320,7 +335,19 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
       <section className="play__board">
         {banner}
         <div className="play__head">
-          <p className="hint">{view.configSummary}</p>
+          <button
+            type="button"
+            className="key play__abort"
+            aria-label="Spiel abbrechen"
+            aria-haspopup="dialog"
+            disabled={aborted}
+            onClick={() => {
+              setConfirmingAbort(true);
+            }}
+          >
+            Abbrechen
+          </button>
+          <p className="hint play__config">{view.configSummary}</p>
           {summeSwitch}
         </div>
         <div className="play__status">
@@ -367,6 +394,17 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           <DartPad disabled={locked} onDart={throwDart} onUndo={undo} />
         )}
       </section>
+      {confirmingAbort && (
+        <AbortDialog
+          onKeepPlaying={() => {
+            setConfirmingAbort(false);
+          }}
+          onAbort={() => {
+            setConfirmingAbort(false);
+            submit({ kind: 'abort', name: 'Abbrechen', label: 'Das Abbrechen', run: () => matchService.abort(matchId) });
+          }}
+        />
+      )}
     </main>
   );
 }

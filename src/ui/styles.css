@@ -358,6 +358,59 @@ body:has(.play) {
   font-size: 1rem;
 }
 
+.play__config {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Abbrechen: oben links, weit weg von der Tastatur, zurückhaltend, damit es nicht versehentlich getippt wird. */
+.play .play__abort {
+  flex: none;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--danger-border);
+  background: transparent;
+  color: #ff8d95;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.btn--danger {
+  background: var(--danger-border);
+  color: #fff;
+}
+
+/* Rückfrage: einfarbig abgedunkelt, ohne Weichzeichner. */
+.dialog-backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgb(0 0 0 / 65%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
 .play__status {
   display: flex;
   flex-wrap: wrap;
@@ -783,6 +836,22 @@ body:has(.play) {
     min-height: 52px;
     min-width: 140px;
     font-size: 1.3rem;
+  }
+
+  .play .play__abort {
+    min-height: 52px;
+    padding: 0 18px;
+    font-size: 1.2rem;
+  }
+
+  .dialog {
+    max-width: 520px;
+    padding: 28px;
+    font-size: 1.2rem;
+  }
+
+  .dialog .btn {
+    min-height: 64px;
   }
 
   .play__info,

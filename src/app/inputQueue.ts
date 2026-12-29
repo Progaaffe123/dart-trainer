@@ -4,8 +4,11 @@ import type { AppError } from './appError';
 import type { StoredMatch } from './ports';
 
 export interface QueuedInput {
-  /** `score`: Dart oder Summe eines Menschen; nur diese gehören fest zum Spieler am Zug. */
-  kind: 'score' | 'undo' | 'bot';
+  /**
+   * `score`: Dart oder Summe eines Menschen; nur diese gehören fest zum Spieler am Zug.
+   * `abort`: Spiel abbrechen; läuft wie alles andere erst nach den wartenden Eingaben.
+   */
+  kind: 'score' | 'undo' | 'bot' | 'abort';
   /** Kurz für Aufzählungen, z. B. „S20“. */
   name: string;
   /** Im Satz, z. B. „Der Dart S20“. */
