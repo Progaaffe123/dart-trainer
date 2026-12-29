@@ -6,6 +6,19 @@ type DartsLeft = 1 | 2 | 3;
 const BULL = 25;
 const MAX_SCORE = 180;
 
+/** Lieblingsdoppel: die Nummer des Doppels (1–20) oder 25 für Bull. */
+export type PreferredDouble = number;
+
+/** Wählbare Lieblingsdoppel: D1 bis D20 und Bull. */
+export const PREFERRED_DOUBLE_OPTIONS: readonly PreferredDouble[] = Object.freeze([
+  ...Array.from({ length: 20 }, (_, i) => i + 1),
+  BULL,
+]);
+
+export function isPreferredDouble(value: unknown): value is PreferredDouble {
+  return typeof value === 'number' && PREFERRED_DOUBLE_OPTIONS.includes(value);
+}
+
 /** Bevorzugte Enddoppel in dieser Reihenfolge; Rest nach absteigender Nummer. */
 const PREFERRED_DOUBLES: readonly number[] = [20, 16, 8, 10, 12, 18, 4, 2, 1, BULL];
 
@@ -77,9 +90,28 @@ function finishRank(dart: HitDart): number {
   return 100 + (60 - score) * 2 + (dart.multiplier === 1 ? 0 : 1);
 }
 
+/** Abstand, ab dem ein Enddoppel als „weit weg“ gilt (Bull ohne Bull als Lieblingsdoppel). */
+const FAR = 100;
+
+/** Wie weit das Enddoppel vom Lieblingsdoppel entfernt ist (0 = genau das). */
+function distanceToPreferred(dart: HitDart, preferred: PreferredDouble): number {
+  if (dart.number === preferred) return 0;
+  if (dart.number === BULL) return FAR;
+  return Math.abs(dart.number - preferred);
+}
+
+/** Vorbereitungsdarts auf Doppel oder Bull: mit Lieblingsdoppel nur, wenn es nicht anders geht. */
+function awkwardSetups(setup: readonly Segment[]): number {
+  return setup.filter((s) => s.dart.multiplier === 2 || s.dart.number === BULL).length;
+}
+
 interface Candidate {
   readonly darts: readonly Dart[];
   readonly length: number;
+  /** Nur mit Lieblingsdoppel: Doppel/Bull unter den Vorbereitungsdarts. */
+  readonly awkward: number;
+  /** Nur mit Lieblingsdoppel: Abstand des Enddoppels zum Lieblingsdoppel. */
+  readonly distance: number;
   readonly cost: number;
   /** Bei gleichen Kosten gewinnt das bevorzugte Enddoppel. */
   readonly finish: number;
@@ -88,6 +120,8 @@ interface Candidate {
 function isBetter(candidate: Candidate, current: Candidate | undefined): boolean {
   if (current === undefined) return true;
   if (candidate.length !== current.length) return candidate.length < current.length;
+  if (candidate.awkward !== current.awkward) return candidate.awkward < current.awkward;
+  if (candidate.distance !== current.distance) return candidate.distance < current.distance;
   if (candidate.cost !== current.cost) return candidate.cost < current.cost;
   return candidate.finish < current.finish;
 }
@@ -96,7 +130,11 @@ function sortSetup(setup: readonly Segment[]): Segment[] {
   return [...setup].sort((a, b) => b.score - a.score || a.setupRank - b.setupRank);
 }
 
-function buildTable(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly Dart[] | undefined)[] {
+function buildTable(
+  outMode: OutMode,
+  dartsLeft: DartsLeft,
+  preferred: PreferredDouble | null,
+): readonly (readonly Dart[] | undefined)[] {
   const best: (Candidate | undefined)[] = new Array<Candidate | undefined>(MAX_SCORE + 1);
 
   const consider = (setup: readonly Segment[], finisher: Segment, total: number): void => {
@@ -107,6 +145,8 @@ function buildTable(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly 
     const candidate: Candidate = {
       darts: [...ordered.map((s) => s.dart), finisher.dart],
       length: ordered.length + 1,
+      awkward: preferred === null ? 0 : awkwardSetups(ordered),
+      distance: preferred === null ? 0 : distanceToPreferred(finisher.dart, preferred),
       cost,
       finish,
     };
@@ -129,11 +169,15 @@ function buildTable(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly 
 
 const tableCache = new Map<string, readonly (readonly Dart[] | undefined)[]>();
 
-function tableFor(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly Dart[] | undefined)[] {
-  const key = `${outMode}:${String(dartsLeft)}`;
+function tableFor(
+  outMode: OutMode,
+  dartsLeft: DartsLeft,
+  preferred: PreferredDouble | null,
+): readonly (readonly Dart[] | undefined)[] {
+  const key = `${outMode}:${String(dartsLeft)}:${String(preferred)}`;
   let table = tableCache.get(key);
   if (table === undefined) {
-    table = buildTable(outMode, dartsLeft);
+    table = buildTable(outMode, dartsLeft, preferred);
     tableCache.set(key, table);
   }
   return table;
@@ -142,14 +186,26 @@ function tableFor(outMode: OutMode, dartsLeft: DartsLeft): readonly (readonly Da
 /**
  * Schlägt den kürzesten Weg zum Finish vor (null, wenn keiner existiert).
  * Bei gleicher Länge gewinnen die bevorzugten Enddoppel und Setup-Darts.
+ *
+ * Mit Lieblingsdoppel (nur Double-Out) gilt bei gleicher Dartzahl der Reihe nach:
+ * 1. möglichst wenige Doppel/Bull als Vorbereitungsdarts,
+ * 2. ein Enddoppel möglichst nah am Lieblingsdoppel (Abstand der Nummern; Bull nur, wenn es
+ *    selbst das Lieblingsdoppel ist oder nichts anderes geht),
+ * 3. die übliche Bewertung wie ohne Lieblingsdoppel.
+ * Die Dartzahl ändert sich nie: Ein kürzerer Weg geht immer vor.
  */
 export function suggestCheckout(
   remaining: number,
   dartsLeft: DartsLeft,
   outMode: OutMode,
+  preferredDouble: PreferredDouble | null = null,
 ): Dart[] | null {
+  if (preferredDouble !== null && !isPreferredDouble(preferredDouble)) {
+    throw new RangeError(`Ungültiges Lieblingsdoppel: ${String(preferredDouble)}`);
+  }
   if (!Number.isInteger(remaining) || remaining < 1 || remaining > MAX_SCORE) return null;
-  const path = tableFor(outMode, dartsLeft)[remaining];
+  const preferred = outMode === 'double' ? preferredDouble : null;
+  const path = tableFor(outMode, dartsLeft, preferred)[remaining];
   return path === undefined ? null : path.map((d) => ({ ...d }));
 }
 

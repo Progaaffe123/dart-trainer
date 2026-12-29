@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { minCheckoutDarts, suggestCheckout } from './checkout';
+import { isPreferredDouble, minCheckoutDarts, PREFERRED_DOUBLE_OPTIONS, suggestCheckout } from './checkout';
 import { dartLabel, dartScore, isDouble, isTriple, type Dart } from './dart';
 import type { OutMode } from './x01/config';
 
@@ -155,5 +155,81 @@ describe('minCheckoutDarts', () => {
     [0, 'double', null],
   ])('Rest %s (%s) -> %s', (rest, mode, expected) => {
     expect(minCheckoutDarts(rest, mode)).toBe(expected);
+  });
+});
+
+describe('suggestCheckout mit Lieblingsdoppel', () => {
+  it.each([
+    // [Rest, Darts, Lieblingsdoppel, erwarteter Weg]
+    [32, 3, 16, ['D16']],
+    // Weniger Darts gehen vor: 40 bleibt ein Dart auf D20.
+    [40, 3, 16, ['D20']],
+    [50, 3, 16, ['BULL']],
+    [30, 3, 16, ['D15']],
+    [48, 3, 16, ['S16', 'D16']],
+    [68, 3, 16, ['T12', 'D16']],
+    [33, 3, 16, ['S1', 'D16']],
+    // Unter dem Lieblingsdoppel: das nächstgelegene erreichbare Doppel.
+    [31, 3, 16, ['S1', 'D15']],
+    // Kein Weg auf D16 ohne Doppel als Vorbereitung: dann das nächstgelegene Doppel.
+    [60, 2, 16, ['T10', 'D15']],
+    [72, 2, 16, ['T14', 'D15']],
+    // Kein Weg in die Nähe: der Standard bleibt.
+    [100, 3, 16, ['T20', 'D20']],
+    [170, 3, 16, ['T20', 'T20', 'BULL']],
+    // D8 ginge nur mit D20 als Vorbereitung; T14 D7 liegt eine Nummer daneben.
+    [56, 3, 8, ['T14', 'D7']],
+    [56, 3, 20, ['S16', 'D20']],
+    [40, 2, 25, ['D20']],
+    [60, 3, 25, ['S10', 'BULL']],
+    [62, 2, 25, ['T4', 'BULL']],
+  ] as const)('Rest %i mit %i Darts, Lieblingsdoppel %i', (remaining, darts, preferred, expected) => {
+    expect(labels(suggestCheckout(remaining, darts, 'double', preferred))).toEqual(expected);
+  });
+
+  it('ohne Lieblingsdoppel (null) bleibt alles wie bisher', () => {
+    for (const darts of [1, 2, 3] as const) {
+      for (let r = 2; r <= 170; r += 1) {
+        expect(suggestCheckout(r, darts, 'double', null)).toEqual(suggestCheckout(r, darts, 'double'));
+      }
+    }
+  });
+
+  it('ändert nie die Dartzahl und endet immer auf einem Doppel', () => {
+    for (const preferred of [1, 8, 16, 20, 25] as const) {
+      for (const darts of [1, 2, 3] as const) {
+        for (let r = 2; r <= 170; r += 1) {
+          const plain = suggestCheckout(r, darts, 'double');
+          const result = suggestCheckout(r, darts, 'double', preferred);
+          expect(result?.length, `Rest ${String(r)}`).toBe(plain?.length);
+          if (result === null) continue;
+          expect(sum(result)).toBe(r);
+          expect(isDouble(last(result))).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('wirkt nur bei Double-Out', () => {
+    expect(labels(suggestCheckout(32, 3, 'single', 8))).toEqual(labels(suggestCheckout(32, 3, 'single')));
+    expect(labels(suggestCheckout(48, 3, 'master', 8))).toEqual(labels(suggestCheckout(48, 3, 'master')));
+  });
+
+  it.each([0, 21, 24, 26, 50, 2.5, Number.NaN])('wirft bei ungültigem Lieblingsdoppel %s (Programmierfehler)', (value) => {
+    expect(() => suggestCheckout(32, 3, 'double', value)).toThrow(RangeError);
+  });
+});
+
+describe('isPreferredDouble', () => {
+  it.each([1, 16, 20, 25])('%s ist gültig', (value) => {
+    expect(isPreferredDouble(value)).toBe(true);
+  });
+
+  it.each([0, 21, 50, 1.5, '16', null, undefined])('%s ist ungültig', (value) => {
+    expect(isPreferredDouble(value)).toBe(false);
+  });
+
+  it('bietet D1 bis D20 und Bull an', () => {
+    expect(PREFERRED_DOUBLE_OPTIONS).toEqual([...Array.from({ length: 20 }, (_, i) => i + 1), 25]);
   });
 });
