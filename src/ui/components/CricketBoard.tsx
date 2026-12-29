@@ -29,7 +29,7 @@ export function CricketBoard({ view }: { view: CricketView }) {
                 aria-current={isActive(i) ? 'true' : undefined}
               >
                 <span className={p.isBot ? 'cricket__name cricket__name--bot' : 'cricket__name'}>{p.name}</span>
-                <span className="cricket__points" aria-label={`${p.name} Punkte`}>
+                <span className="cricket__points" aria-label={`${p.name} Punkte: ${String(p.points)}`}>
                   {p.points}
                 </span>
               </th>

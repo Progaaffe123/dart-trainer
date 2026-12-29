@@ -23,6 +23,7 @@ interface Options {
   fakeTimers?: boolean;
   /** Vor dem Anzeigen geworfene Darts (Fehlwürfe). */
   misses?: number;
+  recordFails?: boolean;
   /** Vorher beendete Punkte-Trainings mit so vielen Punkten durch 15 gleiche Singles. */
   earlier?: number[];
 }
@@ -48,6 +49,9 @@ async function setup(config: GameConfig, participants: Participant[] = [ANDY], o
   const gameId = started.value.id;
   for (let i = 0; i < (options.misses ?? 0); i += 1) await prepare.throwDart(gameId, MISS);
 
+  if (options.recordFails === true) {
+    store.games.listFinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+  }
   const control = { failSave: false };
   const realSave = store.games.save.bind(store.games);
   store.games.save = (g) =>
@@ -68,7 +72,8 @@ afterEach(() => {
 });
 
 const key = (name: string) => screen.getByRole('button', { name });
-const value = (label: string) => screen.getByLabelText(label);
+/** Ein Wert samt Beschriftung, wie ihn auch ein Screenreader vorliest („Ziel: 2“). */
+const value = (label: string) => screen.getByLabelText(new RegExp(`^${label}: `));
 const darts = (name = 'Andy') => Array.from(screen.getByLabelText(`${name} Darts`).children, (c) => c.textContent);
 
 describe('Around the Clock spielen', () => {
@@ -103,7 +108,7 @@ describe('Around the Clock spielen', () => {
     expect(screen.getByText('20 Darts')).toBeInTheDocument();
     expect(await screen.findByText('Dein erstes Ergebnis. Das ist jetzt dein Rekord.')).toBeInTheDocument();
     await user.click(key('Anderes Training'));
-    expect(onNew).toHaveBeenCalledOnce();
+    expect(onNew).toHaveBeenCalledExactlyOnceWith(CLOCK, 'andy');
     await user.click(key('Startseite'));
     expect(onHome).toHaveBeenCalledOnce();
     await user.click(key('Nochmal'));
@@ -116,7 +121,7 @@ describe('Around the Clock spielen', () => {
 describe('Punkte-Training spielen', () => {
   it('zählt Punkte über die Zahlentastatur und zeigt den Rekord', async () => {
     const { user } = await setup(SCORING, [ANDY], { earlier: [10] });
-    expect(await screen.findByLabelText('Rekord')).toHaveTextContent('150');
+    expect(await screen.findByLabelText('Rekord: 150')).toHaveTextContent('150');
     await user.click(key('Triple'));
     await user.click(key('20'));
     await user.click(key('5'));
@@ -139,7 +144,7 @@ describe('Punkte-Training spielen', () => {
     const { user } = await setup(SCORING, [ANDY], { misses: 14 });
     await user.click(key('20'));
     await user.click(await screen.findByRole('button', { name: 'Letzten Wurf zurücknehmen' }));
-    expect(await screen.findByLabelText('Punkte')).toHaveTextContent('0');
+    expect(await screen.findByLabelText('Punkte: 0')).toHaveTextContent('0');
   });
 
   it('ein nicht ladbarer Rekord wird im Ergebnis gemeldet, nicht verschluckt', async () => {
@@ -147,6 +152,21 @@ describe('Punkte-Training spielen', () => {
     store.games.listFinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
     await user.click(key('20'));
     expect(await screen.findByText(/Der Rekord konnte nicht geladen werden: .*Lesefehler\./)).toBeInTheDocument();
+  });
+
+  it('ein nicht ladbarer Rekord ist schon während des Trainings zu sehen', async () => {
+    await setup(SCORING, [ANDY], { recordFails: true });
+    expect(await screen.findByLabelText('Rekord: nicht geladen')).toBeInTheDocument();
+  });
+
+  it('scheitert das Speichern des Abbruchs, geht das Training weiter und die Meldung sagt es', async () => {
+    const { user, control, onHome } = await setup(SCORING);
+    control.failSave = true;
+    await user.click(key('Training abbrechen'));
+    await user.click(key('Training beenden'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Das Spiel wurde nicht abgebrochen: ');
+    expect(onHome).not.toHaveBeenCalled();
+    expect(key('20')).toBeEnabled();
   });
 
   it('ein Speicherfehler zählt den Dart nicht und bleibt sichtbar, bis wieder gespeichert wurde', async () => {
@@ -192,6 +212,7 @@ describe('Cricket spielen', () => {
     expect(await marks('Andy', '20', 3)).toBeInTheDocument();
     expect(await marks('Andy', '19', 1)).toBeInTheDocument();
     expect(value('Andy Punkte')).toHaveTextContent('20');
+    expect(screen.getByRole('columnheader', { name: /Andy Punkte: 20/ })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /Bea/ })).toHaveAttribute('aria-current', 'true');
     await user.click(key('Double'));
     await user.click(key('18'));
@@ -210,6 +231,24 @@ describe('Cricket spielen', () => {
     const game = await gameService.load(gameId);
     expect(game.ok && game.value.eventOrigins).toEqual(['human', 'human', 'human', 'bot', 'bot', 'bot']);
     expect(key('20')).toBeEnabled();
+  });
+
+  it('nach einem Speicherfehler wartet der Bot, bis die Meldung geschlossen wird', async () => {
+    const { user, control, gameService, gameId } = await setup(CRICKET, [ANDY, BOT], { fakeTimers: true });
+    for (let i = 0; i < 3; i += 1) await user.click(key('0'));
+    await screen.findByText('Bot (Schwer) wirft …');
+    const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(BOT_DELAY_MS); });
+    control.failSave = true;
+    await wait();
+    expect(screen.getByRole('alert')).toHaveTextContent('Mit ✕ wird der Bot-Wurf erneut versucht.');
+    control.failSave = false;
+    await wait();
+    const stalled = await gameService.load(gameId);
+    expect(stalled.ok && stalled.value.game.darts).toHaveLength(3);
+    await user.click(key('Meldung schließen'));
+    await wait();
+    const thrown = await gameService.load(gameId);
+    expect(thrown.ok && thrown.value.game.darts).toHaveLength(4);
   });
 
   it('zeigt am Ende den Gewinner und die Werte aller Spieler', async () => {
@@ -231,7 +270,7 @@ describe('Cricket spielen', () => {
       ['Darts', '9', '6'],
     ]);
     await user.click(key('Neues Cricket-Spiel'));
-    expect(onNew).toHaveBeenCalledOnce();
+    expect(onNew).toHaveBeenCalledExactlyOnceWith(CRICKET, 'andy');
   });
 });
 

@@ -120,7 +120,7 @@ describe('HomeScreen', () => {
     expect(screen.queryByRole('button', { name: 'Fortsetzen' })).not.toBeInTheDocument();
   });
 
-  it('zählt nicht lesbare Trainingsspiele im Hinweis mit und meldet Speicherfehler einmal', async () => {
+  it('zählt nicht lesbare Trainingsspiele im Hinweis mit', async () => {
     const store = createInMemoryStore();
     const skipped = [{ id: 'x', message: 'kaputt' }];
     store.games.findUnfinished = () => Promise.resolve(ok({ game: null, skipped }));
@@ -129,7 +129,7 @@ describe('HomeScreen', () => {
     expect(await screen.findByText('2 gespeicherte Spiele konnten nicht geladen werden.')).toBeInTheDocument();
   });
 
-  it('meldet, wenn Trainingsspiele nicht geladen werden konnten', async () => {
+  it('meldet denselben Speicherfehler für Spiele und Trainingsspiele nur einmal', async () => {
     const store = createInMemoryStore();
     store.games.findUnfinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
     store.matches.findUnfinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));

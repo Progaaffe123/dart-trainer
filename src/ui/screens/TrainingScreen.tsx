@@ -34,16 +34,29 @@ function RecordLine({ type, record }: { type: TrainingType; record: RecordState 
   );
 }
 
+/** Übung und Spieler des vorigen Trainings. */
+export interface TrainingChoice {
+  config: TrainingConfig;
+  playerId: string | null;
+}
+
+const DEFAULT_CLOCK = { type: 'aroundTheClock', field: 'any' } as const;
+const DEFAULT_SCORING = { type: 'scoring', target: 20, visits: 10 } as const;
+
 interface TrainingScreenProps {
+  initial?: TrainingChoice;
   onBack: () => void;
   onStarted: (gameId: string) => void;
 }
 
-export function TrainingScreen({ onBack, onStarted }: TrainingScreenProps) {
-  const [type, setType] = useState<TrainingType>('aroundTheClock');
-  const [field, setField] = useState<ClockField>('any');
-  const [target, setTarget] = useState<ScoringConfig['target']>(20);
-  const [visits, setVisits] = useState<ScoringConfig['visits']>(10);
+export function TrainingScreen({ initial, onBack, onStarted }: TrainingScreenProps) {
+  const last = initial?.config;
+  const clock = last?.type === 'aroundTheClock' ? last : DEFAULT_CLOCK;
+  const scoring = last?.type === 'scoring' ? last : DEFAULT_SCORING;
+  const [type, setType] = useState<TrainingType>(last?.type ?? 'aroundTheClock');
+  const [field, setField] = useState<ClockField>(clock.field);
+  const [target, setTarget] = useState<ScoringConfig['target']>(scoring.target);
+  const [visits, setVisits] = useState<ScoringConfig['visits']>(scoring.visits);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { starting, start } = useStartGame(onStarted, setError);
@@ -104,7 +117,7 @@ export function TrainingScreen({ onBack, onStarted }: TrainingScreenProps) {
       </section>
 
       <section className="stack" aria-label="Wer trainiert">
-        <PlayerChoice value={playerId} onChange={setPlayerId} onError={setError} />
+        <PlayerChoice value={playerId} initial={initial?.playerId ?? null} onChange={setPlayerId} onError={setError} />
         {playerId !== null && <RecordLine type={type} record={record} />}
       </section>
 

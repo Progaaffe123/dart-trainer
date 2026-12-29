@@ -43,12 +43,12 @@ export function useTrainingRecord(query: RecordQuery | null, refresh: unknown = 
   return key !== null && loaded?.key === key ? loaded.state : { status: 'loading' };
 }
 
-/** Hinweis auf nicht lesbare alte Ergebnisse, sonst `null`. */
+/** Hinweis auf nicht lesbare alte Spiele, sonst `null`. */
 export function describeSkipped(skipped: number): string | null {
   if (skipped === 0) return null;
   const what =
     skipped === 1
-      ? '1 gespeichertes Ergebnis konnte nicht gelesen werden.'
-      : `${String(skipped)} gespeicherte Ergebnisse konnten nicht gelesen werden.`;
+      ? '1 gespeichertes Spiel konnte nicht gelesen werden.'
+      : `${String(skipped)} gespeicherte Spiele konnten nicht gelesen werden.`;
   return `${what} Der Rekord kann unvollständig sein.`;
 }

@@ -23,8 +23,8 @@ interface GamePlayScreenProps {
   gameId: string;
   /** Dasselbe noch einmal: das neue Spiel ist schon gestartet. */
   onAgain: (gameId: string) => void;
-  /** Zurück zur Auswahl für ein neues Spiel dieser Art. */
-  onNew: (type: GameConfig['type']) => void;
+  /** Zurück zur Auswahl, mit den bisherigen Regeln und dem (ersten) menschlichen Spieler. */
+  onNew: (config: GameConfig, playerId: string | null) => void;
   onHome: () => void;
 }
 
@@ -116,7 +116,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
           disabled={busy || starting}
           onAgain={() => void start(config, stored.participants)}
           onNew={() => {
-            onNew(config.type);
+            onNew(config, stored.participants.find((p) => p.kind === 'human')?.playerId ?? null);
           }}
           onHome={onHome}
           onUndo={undo}
@@ -145,7 +145,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
         {view.type === 'cricket' ? (
           <CricketBoard view={view} />
         ) : (
-          <TrainingBoard view={view} record={record.status === 'ready' ? record.best : null} />
+          <TrainingBoard view={view} record={record} />
         )}
         <div className="play__bar">
           <button

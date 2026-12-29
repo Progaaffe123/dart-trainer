@@ -60,7 +60,7 @@ describe('App Navigation', () => {
     await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
     await user.click(screen.getByRole('button', { name: 'Anlegen' }));
     await user.click(await screen.findByRole('button', { name: 'Training starten' }));
-    expect(await screen.findByLabelText('Ziel')).toHaveTextContent('1');
+    expect(await screen.findByLabelText('Ziel: 1')).toHaveTextContent('1');
   });
 
   it('Cricket: öffnen und zurück', async () => {

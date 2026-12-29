@@ -7,7 +7,7 @@ import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
-import { TrainingScreen } from './screens/TrainingScreen';
+import { TrainingScreen, type TrainingChoice } from './screens/TrainingScreen';
 
 type Screen =
   | { name: 'home' }
@@ -15,7 +15,7 @@ type Screen =
   | { name: 'settings' }
   | { name: 'setup' }
   | { name: 'play'; matchId: string }
-  | { name: 'training' }
+  | { name: 'training'; initial?: TrainingChoice }
   | { name: 'cricket' }
   | { name: 'playGame'; gameId: string };
 
@@ -93,7 +93,13 @@ function Screens() {
     case 'play':
       return <PlayScreen matchId={screen.matchId} onNewGame={goSetup} onHome={goHome} />;
     case 'training':
-      return <TrainingScreen onBack={goHome} onStarted={playGame} />;
+      return (
+        <TrainingScreen
+          {...(screen.initial === undefined ? {} : { initial: screen.initial })}
+          onBack={goHome}
+          onStarted={playGame}
+        />
+      );
     case 'cricket':
       return <CricketSetupScreen onBack={goHome} onStarted={playGame} />;
     case 'playGame':
@@ -102,9 +108,9 @@ function Screens() {
           key={screen.gameId}
           gameId={screen.gameId}
           onAgain={playGame}
-          onNew={(type) => {
-            if (type === 'cricket') goCricket();
-            else goTraining();
+          onNew={(config, playerId) => {
+            if (config.type === 'cricket') goCricket();
+            else setScreen({ name: 'training', initial: { config, playerId } });
           }}
           onHome={goHome}
         />

@@ -5,16 +5,16 @@ import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MISS } from '../../core/dart';
 import { err } from '../../core/result';
 import { renderWithServices } from '../testUtils';
-import { TrainingScreen } from './TrainingScreen';
+import { TrainingScreen, type TrainingChoice } from './TrainingScreen';
 
 const ANDY = { id: 'andy', name: 'Andy', createdAt: '2026-12-21T09:00:00.000Z' };
 const BEA = { id: 'bea', name: 'Bea', createdAt: '2026-12-21T10:00:00.000Z' };
 
-async function setup(players = [ANDY, BEA], store = createInMemoryStore()) {
+async function setup(players = [ANDY, BEA], store = createInMemoryStore(), initial?: TrainingChoice) {
   for (const p of players) await store.players.save(p);
   const onStarted = vi.fn();
   const onBack = vi.fn();
-  const view = renderWithServices(<TrainingScreen onBack={onBack} onStarted={onStarted} />, store);
+  const view = renderWithServices(<TrainingScreen {...(initial === undefined ? {} : { initial })} onBack={onBack} onStarted={onStarted} />, store);
   return { ...view, onStarted, onBack, user: userEvent.setup() };
 }
 
@@ -67,7 +67,7 @@ describe('TrainingScreen', () => {
     const store = createInMemoryStore();
     store.games.listFinished = () => Promise.resolve({ ok: true, value: { games: [], skipped: [{ id: 'x', message: 'y' }] } });
     await setup([ANDY], store);
-    expect(await screen.findByText(/1 gespeichertes Ergebnis konnte nicht gelesen werden/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 gespeichertes Spiel konnte nicht gelesen werden/)).toBeInTheDocument();
   });
 
   it('meldet einen Fehler beim Laden des Rekords, Starten geht trotzdem', async () => {
@@ -111,6 +111,36 @@ describe('TrainingScreen', () => {
     store.players.list = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
     await setup([], store);
     expect(await screen.findByRole('alert')).toHaveTextContent('Lesefehler.');
+  });
+
+  it('übernimmt nach einem Training Spieler und Übung, damit das Ergebnis nicht beim Falschen landet', async () => {
+    await setup([ANDY, BEA], createInMemoryStore(), {
+      config: { type: 'scoring', target: 18, visits: 20 },
+      playerId: 'bea',
+    });
+    expect(await screen.findByRole('radio', { name: 'Bea' })).toBeChecked();
+    for (const name of ['Punkte-Training', 'T18', '20']) expect(screen.getByRole('radio', { name })).toBeChecked();
+  });
+
+  it('wer während des Startens zurückgeht, wird nicht ins Training gezogen', async () => {
+    const store = createInMemoryStore();
+    const real = store.games.save.bind(store.games);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    store.games.save = async (g) => {
+      await gate;
+      return real(g);
+    };
+    const { user, onStarted, unmount, gameService } = await setup([ANDY], store);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(start());
+    unmount();
+    release();
+    expect((await gameService.load('id-1')).ok).toBe(true);
+    await Promise.resolve();
+    expect(onStarted).not.toHaveBeenCalled();
   });
 
   it('Zurück', async () => {

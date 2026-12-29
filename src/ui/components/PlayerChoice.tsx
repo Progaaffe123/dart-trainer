@@ -6,13 +6,15 @@ import { Choice } from './Choice';
 
 interface PlayerChoiceProps {
   value: string | null;
+  /** Vorausgewählter Spieler; ohne ihn (oder wenn es ihn nicht mehr gibt) der zuerst angelegte. */
+  initial: string | null;
   onChange: (playerId: string) => void;
   /** Meldung für den Bildschirm; `null` löscht sie. */
   onError: (message: string | null) => void;
 }
 
-/** Einen Spieler wählen (der zuerst angelegte ist vorausgewählt) oder neu anlegen. */
-export function PlayerChoice({ value, onChange, onError }: PlayerChoiceProps) {
+/** Einen Spieler wählen oder neu anlegen. */
+export function PlayerChoice({ value, initial, onChange, onError }: PlayerChoiceProps) {
   const { playerService } = useServices();
   const [players, setPlayers] = useState<Player[]>([]);
   const [newName, setNewName] = useState('');
@@ -26,13 +28,13 @@ export function PlayerChoice({ value, onChange, onError }: PlayerChoiceProps) {
         return;
       }
       setPlayers(result.value);
-      const [first] = result.value;
-      if (first !== undefined) onChange(first.id);
+      const chosen = result.value.find((p) => p.id === initial) ?? result.value[0];
+      if (chosen !== undefined) onChange(chosen.id);
     });
     return () => {
       active = false;
     };
-  }, [playerService, onChange, onError]);
+  }, [playerService, initial, onChange, onError]);
 
   const create = async (event: SyntheticEvent) => {
     event.preventDefault();
