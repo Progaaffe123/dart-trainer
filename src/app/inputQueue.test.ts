@@ -36,9 +36,10 @@ async function setup(participants: Participant[] = [HUMAN]) {
   const report: QueueReport = {
     size: (n) => log.push(`size ${String(n)}`),
     saved: (input, stored) => log.push(`saved ${input.label} ${String(stored.match.events.length)}`),
-    failed: (input, failure, lost) =>
+    failed: (input, failure, lost, dropped) =>
       log.push(
-        `failed ${input.label} ${'error' in failure ? failure.error.code : failure.thrown} lost ${String(lost)}`,
+        `failed ${input.label} ${'error' in failure ? failure.error.code : failure.thrown} lost ${String(lost)}` +
+          (dropped.length > 0 ? ` [${dropped.map((d) => d.kind).join(',')}]` : ''),
       ),
     discarded: ({ dropped, undone }, reason) =>
       log.push(`discarded ${reason} [${dropped.join(' ')}] undone [${undone.join(' ')}]`),
@@ -121,7 +122,7 @@ describe('InputQueue', () => {
     queue.push(score('c'));
     queue.push(undo());
     await idle();
-    expect(results()).toEqual(['saved a 1', 'failed b NOT_BOT_TURN lost 2']);
+    expect(results()).toEqual(['saved a 1', 'failed b NOT_BOT_TURN lost 2 [score,undo]']);
     expect(await events()).toBe(1);
   });
 
@@ -132,7 +133,7 @@ describe('InputQueue', () => {
     await idle();
     queue.push(score('c'));
     await idle();
-    expect(results()).toEqual(['failed a boom lost 1', 'saved c 1']);
+    expect(results()).toEqual(['failed a boom lost 1 [score]', 'saved c 1']);
   });
 
   it('verwirft Darts, sobald der Bot am Zug ist, und nennt sie', async () => {

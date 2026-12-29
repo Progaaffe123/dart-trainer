@@ -89,6 +89,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [confirmingAbort, setConfirmingAbort] = useState(false);
   /** Der Abbruch ist gespeichert; danach geht es zur Startseite. */
   const [aborted, setAborted] = useState(false);
+  /** Der Abbruch wartet in der Schlange: nichts mehr eintippen. */
+  const [aborting, setAborting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -131,9 +133,17 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           setError(null);
           markStorageWarning(false);
         },
-        failed: (input, failure, lost) => {
+        failed: (input, failure, lost, dropped) => {
           const storage = 'error' in failure && failure.error.code === 'STORAGE';
-          setError(describeFailure(input, failure) + describeLost(lost));
+          // Ein wartender Abbruch fällt mit weg, wenn eine Eingabe davor scheitert: klar sagen.
+          const abortLost = dropped.some((d) => d.kind === 'abort');
+          setAborting(false);
+          const lostText = describeLost(abortLost ? lost - 1 : lost);
+          setError(
+            describeFailure(input, failure) +
+              lostText +
+              (abortLost ? ' Das Spiel wurde nicht abgebrochen, bitte erneut versuchen.' : ''),
+          );
           markStorageWarning(storage);
           // Sonst würde der nächste Bot-Wurf die Meldung gleich wieder löschen.
           if (storage || input.kind === 'bot') setBotStalled(true);
@@ -275,7 +285,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   }
 
   /** Nur wenn niemand etwas eintippen darf; während des Speicherns wird eingereiht. */
-  const locked = holding || view.isBotTurn || confirmingAbort || aborted;
+  const locked = holding || view.isBotTurn || confirmingAbort || aborting || aborted;
   const current = view.participants[view.currentPlayer];
   const botName = current?.name ?? '';
 
@@ -342,7 +352,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
             className="key play__abort"
             aria-label="Spiel abbrechen"
             aria-haspopup="dialog"
-            disabled={aborted}
+            disabled={holding || aborting || aborted}
             onClick={() => {
               setConfirmingAbort(true);
             }}
@@ -389,11 +399,11 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
               />
             )}
             <div className="play__undo">
-              <UndoKey onUndo={undo} />
+              <UndoKey onUndo={undo} disabled={aborting || aborted} />
             </div>
           </>
         ) : (
-          <DartPad disabled={locked} onDart={throwDart} onUndo={undo} />
+          <DartPad disabled={locked} onDart={throwDart} onUndo={undo} undoDisabled={aborting || aborted} />
         )}
       </section>
       {confirmingAbort && (
@@ -403,6 +413,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           }}
           onAbort={() => {
             setConfirmingAbort(false);
+            setAborting(true);
             submit({ kind: 'abort', name: 'Abbrechen', label: 'Das Abbrechen', run: () => matchService.abort(matchId) });
           }}
         />

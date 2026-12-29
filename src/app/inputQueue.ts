@@ -32,8 +32,11 @@ export interface QueueReport {
   /** Anzahl der laufenden und wartenden Eingaben. */
   size: (size: number) => void;
   saved: (input: QueuedInput, stored: StoredMatch) => void;
-  /** `lost`: wie viele wartende Eingaben deswegen ebenfalls verworfen wurden. */
-  failed: (input: QueuedInput, failure: Failure, lost: number) => void;
+  /**
+   * `lost`: wie viele wartende Eingaben deswegen ebenfalls verworfen wurden; `dropped` sind genau
+   * diese (z. B. um einen mit verworfenen Abbruch klar zu melden).
+   */
+  failed: (input: QueuedInput, failure: Failure, lost: number, dropped: readonly QueuedInput[]) => void;
   discarded: (inputs: Discarded, reason: DiscardReason) => void;
 }
 
@@ -98,9 +101,9 @@ export class InputQueue {
     } catch (e) {
       failure = { thrown: e instanceof Error ? e.message : String(e) };
     }
-    const lost = this.items.length - 1;
+    const dropped = this.items.slice(1);
     this.items = [];
-    this.report.failed(input, failure, lost);
+    this.report.failed(input, failure, dropped.length, dropped);
   }
 
   /**

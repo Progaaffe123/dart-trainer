@@ -974,6 +974,13 @@ describe('PlayScreen Bot-Checkout', () => {
     return { ...ctx, spy };
   }
 
+  it('während der Pause nach dem Bot-Checkout lässt sich nicht abbrechen', async () => {
+    await playUntilBotWins({ ...BOARD, legsToWinSet: 3 });
+    expect(screen.getByRole('button', { name: 'Spiel abbrechen' })).toBeDisabled();
+    await advance(CHECKOUT_HOLD_MS);
+    expect(screen.getByRole('button', { name: 'Spiel abbrechen' })).toBeEnabled();
+  });
+
   it('lässt die Gewinner-Aufnahme stehen, bevor die Zusammenfassung erscheint', async () => {
     await playUntilBotWins(BOARD);
     expect(remaining(BOT_NAME)).toHaveTextContent(/^0$/);
@@ -1123,6 +1130,39 @@ describe('PlayScreen Spiel abbrechen', () => {
     const loaded = await matchService.load(matchId);
     expect(loaded.ok && loaded.value.match.events).toHaveLength(2);
     expect(loaded.ok && loaded.value.abortedAt).not.toBeNull();
+  });
+
+  it('solange der Abbruch wartet, ist die Tastatur gesperrt', async () => {
+    const { user, control, onHome } = await setup();
+    const release = slowSaves(control);
+    await user.click(key('20'));
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Spiel beenden' }));
+    expect(key('20')).toBeDisabled();
+    expect(key('Rückgängig')).toBeDisabled();
+    await release();
+    await waitFor(() => {
+      expect(onHome).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('scheitert eine wartende Eingabe davor, wird klar gemeldet, dass nicht abgebrochen wurde', async () => {
+    const { user, control, matchService, matchId, onHome } = await setup();
+    const release = slowSaves(control);
+    await user.click(key('20'));
+    await user.click(screen.getByRole('button', { name: 'Spiel abbrechen' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Spiel beenden' }));
+    control.failSave = true;
+    await release();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Nicht gespeichert: Der Dart S20 wurde nicht gezählt.');
+    expect(alert).toHaveTextContent('Das Spiel wurde nicht abgebrochen, bitte erneut versuchen.');
+    expect(onHome).not.toHaveBeenCalled();
+    const loaded = await matchService.load(matchId);
+    expect(loaded.ok && loaded.value.abortedAt).toBeNull();
+    control.failSave = false;
+    expect(screen.getByRole('button', { name: 'Spiel abbrechen' })).toBeEnabled();
+    expect(key('20')).toBeEnabled();
   });
 
   it('Speicherfehler: verständliche Meldung, das Spiel läuft weiter', async () => {

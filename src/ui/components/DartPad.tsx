@@ -6,6 +6,7 @@ interface DartPadProps {
   disabled: boolean;
   onDart: (dart: Dart) => void;
   onUndo: () => void;
+  undoDisabled?: boolean;
 }
 
 /** Ohne Umschalter zählt eine Zahl als Single; Double und Triple gelten nur für den nächsten Dart. */
@@ -15,7 +16,7 @@ const TOGGLES: readonly { label: string; value: Multiplier }[] = [
 ];
 const NUMBERS: readonly number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
-export function DartPad({ disabled, onDart, onUndo }: DartPadProps) {
+export function DartPad({ disabled, onDart, onUndo, undoDisabled = false }: DartPadProps) {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
 
   const throwDart = (dart: Dart) => {
@@ -74,7 +75,7 @@ export function DartPad({ disabled, onDart, onUndo }: DartPadProps) {
             {t.label}
           </button>
         ))}
-        <UndoKey onUndo={onUndo} />
+        <UndoKey onUndo={onUndo} disabled={undoDisabled} />
       </div>
     </div>
   );
