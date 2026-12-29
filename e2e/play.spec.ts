@@ -92,3 +92,19 @@ test('Alle Tasten im Spiel sind gegen Doppeltipp-Zoom und Textauswahl gesichert'
   );
   expect(unguarded).toEqual([]);
 });
+
+test('Spiel abbrechen: nach Rückfrage zur Startseite, kein Fortsetzen mehr', async ({ page }) => {
+  await startMatchAgainstBot(page);
+  await throwTriple20Visit(page);
+  await expect(page.getByLabel('Andy Rest')).toHaveText('121');
+  await page.getByRole('button', { name: 'Spiel abbrechen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Spiel abbrechen?' });
+  await expect(dialog).toContainText('Das Spiel wird nicht gewertet.');
+  await dialog.getByRole('button', { name: 'Spiel beenden' }).click();
+  await expect(page.getByRole('heading', { name: 'Andys Darts' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Neues Spiel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fortsetzen' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Neues Spiel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fortsetzen' })).toHaveCount(0);
+});
