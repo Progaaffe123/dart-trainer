@@ -71,7 +71,8 @@ describe('start', () => {
     const m = await startMatch(service, [HUMAN, BOT]);
     expect(m.id).toBe('m1');
     expect(m.finishedAt).toBeNull();
-    expect(m.schemaVersion).toBe(1);
+    expect(m.schemaVersion).toBe(2);
+    expect(m.abortedAt).toBeNull();
     expect(m.match.events).toEqual([]);
     expect(m.eventOrigins).toEqual([]);
     expect(m.createdAt).toBe(m.updatedAt);
@@ -358,6 +359,79 @@ describe('undo', () => {
   it('meldet unbekanntes Match', async () => {
     const { service } = setup();
     expect(expectError(await service.undo('fehlt')).code).toBe('STORAGE');
+  });
+});
+
+describe('abort', () => {
+  it('markiert das Spiel als abgebrochen, behält alle Darts und speichert vor der Rückgabe', async () => {
+    const { service, store } = setup();
+    const m = await startMatch(service, [HUMAN, BOT]);
+    await service.throwDart(m.id, d(20, 3));
+    const aborted = unwrap(await service.abort(m.id));
+    expect(aborted.abortedAt).toBe(aborted.updatedAt);
+    expect(aborted.abortedAt).not.toBeNull();
+    expect(aborted.finishedAt).toBeNull();
+    expect(aborted.match.events).toHaveLength(1);
+    expect(aborted.eventOrigins).toEqual(['human']);
+    expect(unwrap(await store.get(m.id))).toEqual(aborted);
+  });
+
+  it('ein abgebrochenes Spiel wird nicht mehr zum Fortsetzen angeboten', async () => {
+    const { service } = setup();
+    const m = await startMatch(service, [HUMAN, BOT]);
+    await service.abort(m.id);
+    expect(unwrap(await service.resume()).match).toBeNull();
+  });
+
+  it('nochmals abbrechen ändert nichts', async () => {
+    const { service } = setup();
+    const m = await startMatch(service, [HUMAN]);
+    const first = unwrap(await service.abort(m.id));
+    expect(unwrap(await service.abort(m.id))).toEqual(first);
+  });
+
+  it('lehnt ein beendetes Spiel ab und lässt es unverändert', async () => {
+    const { service, store } = setup();
+    const m = await startMatch(service, [HUMAN], { ...CONFIG, startScore: 301, outMode: 'single' });
+    for (const dart of [d(20, 3), d(20, 3), d(20, 3), d(20, 3), d(20, 3), d(1, 1)]) {
+      await service.throwDart(m.id, dart);
+    }
+    const finished = unwrap(await store.get(m.id));
+    expect(finished.finishedAt).not.toBeNull();
+    expect(expectError(await service.abort(m.id))).toEqual({ code: 'GAME', error: { code: 'MATCH_OVER' } });
+    expect(unwrap(await store.get(m.id))).toEqual(finished);
+  });
+
+  it('Speicherfehler: STORAGE, das Spiel läuft unverändert weiter', async () => {
+    const { service, store } = setup();
+    const m = await startMatch(service, [HUMAN]);
+    const failing = new MatchService(failingSave(store), seededRng(1), () => new Date(), () => 'x');
+    expect(expectError(await failing.abort(m.id)).code).toBe('STORAGE');
+    expect(unwrap(await store.get(m.id)).abortedAt).toBeNull();
+  });
+
+  it('meldet ein unbekanntes Spiel', async () => {
+    const { service } = setup();
+    expect(expectError(await service.abort('nix')).code).toBe('STORAGE');
+  });
+
+  it('nach dem Abbrechen zählt keine Eingabe mehr', async () => {
+    const { service, store } = setup();
+    const human = await startMatch(service, [HUMAN, BOT]);
+    await service.throwDart(human.id, d(20, 3));
+    await service.abort(human.id);
+    const before = unwrap(await store.get(human.id));
+    expect(expectError(await service.throwDart(human.id, d(20, 3)))).toEqual({ code: 'MATCH_ABORTED' });
+    expect(expectError(await service.enterVisitTotal(human.id, 60, 3, 0))).toEqual({ code: 'MATCH_ABORTED' });
+    expect(expectError(await service.undo(human.id))).toEqual({ code: 'MATCH_ABORTED' });
+    expect(unwrap(await store.get(human.id))).toEqual(before);
+
+    const bot = await startMatch(service, [BOT, HUMAN]);
+    await service.abort(bot.id);
+    expect(expectError(await service.playBotDart(bot.id))).toEqual({ code: 'MATCH_ABORTED' });
+    expect(describeAppError({ code: 'MATCH_ABORTED' })).toBe(
+      'Das Spiel wurde abgebrochen. Eingaben werden nicht mehr gezählt.',
+    );
   });
 });
 

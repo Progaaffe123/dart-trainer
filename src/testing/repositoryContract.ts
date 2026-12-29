@@ -22,11 +22,12 @@ function matchWithDarts(count: number): X01Match {
 export function storedMatch(id: string, overrides: Partial<StoredMatch> = {}): StoredMatch {
   const match = matchWithDarts(2);
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id,
     createdAt: '2026-12-21T10:00:00.000Z',
     updatedAt: '2026-12-21T10:05:00.000Z',
     finishedAt: null,
+    abortedAt: null,
     participants: [
       { kind: 'human', playerId: 'p1' },
       { kind: 'bot', name: 'Bot', skill: { targetAverage: 60 } },
@@ -161,6 +162,22 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         const r = await fx.matches.listFinished();
         expect(r.ok && r.value.matches.map((m) => m.id)).toEqual(['f2', 'f3', 'f1']);
         expect(r.ok && r.value.skipped).toEqual([]);
+      });
+
+      it('findUnfinished bietet abgebrochene Spiele nicht zum Fortsetzen an', async () => {
+        await fx.matches.save(storedMatch('laufend', { updatedAt: '2026-12-21T10:00:00.000Z' }));
+        await fx.matches.save(
+          storedMatch('abgebrochen', { updatedAt: '2026-12-21T12:00:00.000Z', abortedAt: '2026-12-21T12:00:00.000Z' }),
+        );
+        const r = await fx.matches.findUnfinished();
+        expect(r.ok && r.value.match?.id).toBe('laufend');
+      });
+
+      it('listFinished enthält keine abgebrochenen Spiele, get liefert sie samt Darts', async () => {
+        const aborted = storedMatch('abgebrochen', { abortedAt: '2026-12-21T12:00:00.000Z' });
+        await fx.matches.save(aborted);
+        expect(await fx.matches.listFinished()).toEqual({ ok: true, value: { matches: [], skipped: [] } });
+        expect(await fx.matches.get('abgebrochen')).toEqual({ ok: true, value: aborted });
       });
 
       it('listFinished ohne Spiele liefert eine leere Liste', async () => {

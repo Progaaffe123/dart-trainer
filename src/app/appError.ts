@@ -6,6 +6,7 @@ export type AppError =
   | { code: 'STORAGE'; error: StorageError }
   | { code: 'NOT_BOT_TURN' }
   | { code: 'NOT_HUMAN_TURN' }
+  | { code: 'MATCH_ABORTED' }
   | { code: 'INVALID_SETUP'; reason: string }
   | { code: 'INVALID_PLAYER_NAME'; reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE' };
 
@@ -50,6 +51,8 @@ export function describeAppError(e: AppError): string {
       return 'Der Bot ist gerade nicht am Zug.';
     case 'NOT_HUMAN_TURN':
       return 'Der Bot ist am Zug. Die Eingabe wurde nicht gezählt.';
+    case 'MATCH_ABORTED':
+      return 'Das Spiel wurde abgebrochen. Eingaben werden nicht mehr gezählt.';
     case 'INVALID_SETUP':
       return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
     case 'INVALID_PLAYER_NAME':

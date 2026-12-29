@@ -12,7 +12,14 @@ import {
   type X01Match,
 } from '../core/x01/match';
 import type { AppError } from './appError';
-import type { EventOrigin, MatchRepository, Participant, SkippedRecord, StoredMatch } from './ports';
+import {
+  MATCH_SCHEMA_VERSION,
+  type EventOrigin,
+  type MatchRepository,
+  type Participant,
+  type SkippedRecord,
+  type StoredMatch,
+} from './ports';
 
 export type { AppError } from './appError';
 export { describeAppError } from './appError';
@@ -76,11 +83,12 @@ export class MatchService {
       if (!match.ok) return invalidSetup(describeConfigError(match.error));
       const now = this.clock().toISOString();
       return this.persist({
-        schemaVersion: 1,
+        schemaVersion: MATCH_SCHEMA_VERSION,
         id: this.idGen(),
         createdAt: now,
         updatedAt: now,
         finishedAt: null,
+        abortedAt: null,
         participants: participants.map((p) => ({ ...p })),
         match: match.value,
         eventOrigins: [],
@@ -109,7 +117,7 @@ export class MatchService {
   /** Wirft genau einen Dart für den Bot am Zug und speichert ihn. */
   playBotDart(id: string): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.loadRaw(id);
+      const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       const state = computeState(stored.match);
@@ -125,7 +133,7 @@ export class MatchService {
   /** Nimmt die letzte menschliche Eingabe samt nachfolgender Bot-Darts zurück. */
   undo(id: string): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.loadRaw(id);
+      const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       if (!stored.eventOrigins.includes('human')) return ok(stored);
@@ -141,6 +149,22 @@ export class MatchService {
     });
   }
 
+  /**
+   * Bricht ein laufendes Spiel ab: Es wird nicht gewertet und nicht mehr zum Fortsetzen
+   * angeboten, seine Darts bleiben gespeichert. Erneutes Abbrechen ändert nichts.
+   */
+  abort(id: string): AppResult<StoredMatch> {
+    return this.enqueue(async () => {
+      const loaded = await this.loadRaw(id);
+      if (!loaded.ok) return loaded;
+      const stored = loaded.value;
+      if (stored.abortedAt !== null) return ok(stored);
+      if (stored.finishedAt !== null) return err({ code: 'GAME', error: { code: 'MATCH_OVER' } });
+      const now = this.clock().toISOString();
+      return this.persist({ ...stored, updatedAt: now, abortedAt: now });
+    });
+  }
+
   /** Das zuletzt gespielte unfertige Spiel (oder `null`) und die Datensätze, die nicht geladen werden konnten. */
   resume(): AppResult<{ match: StoredMatch | null; skipped: SkippedRecord[] }> {
     return this.enqueue(async () => {
@@ -151,7 +175,7 @@ export class MatchService {
 
   private humanEvent(id: string, event: X01Event): AppResult<StoredMatch> {
     return this.enqueue(async () => {
-      const loaded = await this.loadRaw(id);
+      const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
       // Die Sperre der Tastatur greift erst beim nächsten Rendern; hier gilt der gespeicherte Stand.
@@ -185,6 +209,12 @@ export class MatchService {
   private async loadRaw(id: string): AppResult<StoredMatch> {
     const r = await this.matches.get(id);
     return r.ok ? r : err({ code: 'STORAGE', error: r.error });
+  }
+
+  /** Wie `loadRaw`, aber ein abgebrochenes Spiel nimmt keine Änderungen mehr an. */
+  private async loadRunning(id: string): AppResult<StoredMatch> {
+    const loaded = await this.loadRaw(id);
+    return loaded.ok && loaded.value.abortedAt !== null ? err({ code: 'MATCH_ABORTED' }) : loaded;
   }
 
   private async persist(next: StoredMatch): AppResult<StoredMatch> {

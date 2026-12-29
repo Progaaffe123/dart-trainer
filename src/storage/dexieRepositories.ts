@@ -86,7 +86,7 @@ function createMatches(db: DartDb): MatchRepository {
       guard(async () => {
         const rows = (await db.matches.toArray()).filter((r) => typeof finishedAtOf(r) !== 'string');
         const { matches, skipped } = validateEach(rows);
-        const latest = matches.reduce<StoredMatch | null>(
+        const latest = matches.filter((m) => m.abortedAt === null).reduce<StoredMatch | null>(
           (best, m) => (best === null || m.updatedAt > best.updatedAt ? m : best),
           null,
         );

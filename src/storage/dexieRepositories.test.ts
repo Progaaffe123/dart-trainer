@@ -18,10 +18,44 @@ function namedError(name: string): Error {
   return e;
 }
 
+describe('Dexie-Repositories: Datensätze der Version 1', () => {
+  /** So hat die bisherige App-Version gespeichert: ohne abortedAt. */
+  function v1Record(id: string, finishedAt: string | null = null): Record<string, unknown> {
+    const record: Record<string, unknown> = { ...storedMatch(id), schemaVersion: 1, finishedAt };
+    delete record.abortedAt;
+    return record;
+  }
+
+  it('get liest ein altes Spiel als nicht abgebrochenes Spiel der Version 2', async () => {
+    const store = freshStore();
+    await store.db.matches.put(v1Record('alt'));
+    expect(await store.matches.get('alt')).toEqual({ ok: true, value: storedMatch('alt') });
+  });
+
+  it('ein altes laufendes Spiel bleibt fortsetzbar, ein altes beendetes bleibt beendet', async () => {
+    const store = freshStore();
+    await store.db.matches.put(v1Record('laufend'));
+    await store.db.matches.put(v1Record('fertig', '2026-12-21T12:00:00.000Z'));
+    const unfinished = await store.matches.findUnfinished();
+    expect(unfinished.ok && unfinished.value.match?.id).toBe('laufend');
+    const finished = await store.matches.listFinished();
+    expect(finished.ok && finished.value.matches.map((m) => m.id)).toEqual(['fertig']);
+  });
+
+  it('beim nächsten Speichern wird das alte Spiel als Version 2 geschrieben', async () => {
+    const store = freshStore();
+    await store.db.matches.put(v1Record('alt'));
+    const loaded = await store.matches.get('alt');
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    await store.matches.save(loaded.value);
+    expect(await store.db.matches.get('alt')).toMatchObject({ schemaVersion: 2, abortedAt: null });
+  });
+});
+
 describe('Dexie-Repositories: Fehlerfälle', () => {
   it('liefert CORRUPT_DATA bei falscher schemaVersion (get)', async () => {
     const store = freshStore();
-    await store.db.matches.put({ ...storedMatch('m1'), schemaVersion: 2 });
+    await store.db.matches.put({ ...storedMatch('m1'), schemaVersion: 3 });
     const r = await store.matches.get('m1');
     expect(r.ok).toBe(false);
     if (!r.ok) {

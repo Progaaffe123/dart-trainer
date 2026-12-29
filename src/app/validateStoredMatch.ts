@@ -1,4 +1,4 @@
-import type { EventOrigin, Participant, Player, StorageError, StoredMatch } from './ports';
+import { MATCH_SCHEMA_VERSION, type EventOrigin, type Participant, type Player, type StorageError, type StoredMatch } from './ports';
 import { validateBotSkill } from '../core/bot';
 import { err, ok, type Result } from '../core/result';
 import { replayMatch, type X01Config, type X01Event } from '../core/x01/match';
@@ -60,16 +60,33 @@ function parseOrigins(raw: unknown): EventOrigin[] | undefined {
 }
 
 /**
+ * `abortedAt` je nach Datensatzversion: Version 1 kannte kein Abbrechen (also `null`),
+ * ab Version 2 ist das Feld Pflicht. `undefined` bei unbekannter Version oder ungültigem Wert.
+ */
+function parseAbortedAt(raw: Raw): { value: string | null } | undefined {
+  if (raw.schemaVersion === 1) return { value: null };
+  if (raw.schemaVersion !== MATCH_SCHEMA_VERSION) return undefined;
+  const { abortedAt } = raw;
+  return abortedAt === null || isString(abortedAt) ? { value: abortedAt } : undefined;
+}
+
+/**
  * Prüft einen aus dem Speicher gelesenen Datensatz vollständig (Format, Typen, Teilnehmer,
- * Ereignisprotokoll per Replay). `idHint` nennt das Spiel, falls der Datensatz selbst keine id hat.
+ * Ereignisprotokoll per Replay) und migriert ältere Versionen auf die aktuelle.
+ * `idHint` nennt das Spiel, falls der Datensatz selbst keine id hat.
  */
 export function validateStoredMatch(raw: unknown, idHint?: string): Result<StoredMatch, StorageError> {
   const id = isRecord(raw) && isString(raw.id) ? raw.id : (idHint ?? 'unbekannt');
   if (!isRecord(raw)) return corrupt(id, 'kein Datensatz');
-  if (raw.schemaVersion !== 1) return corrupt(id, 'unbekannte Datensatzversion');
+  if (raw.schemaVersion !== 1 && raw.schemaVersion !== MATCH_SCHEMA_VERSION) {
+    return corrupt(id, 'unbekannte Datensatzversion');
+  }
   const { createdAt, updatedAt, finishedAt } = raw;
   if (!isString(raw.id) || !isString(createdAt) || !isString(updatedAt)) return corrupt(id, 'Pflichtfelder fehlen');
   if (finishedAt !== null && !isString(finishedAt)) return corrupt(id, 'Beendet-Zeitpunkt ungültig');
+  const aborted = parseAbortedAt(raw);
+  if (aborted === undefined) return corrupt(id, 'Abbruch-Zeitpunkt ungültig');
+  if (aborted.value !== null && finishedAt !== null) return corrupt(id, 'zugleich beendet und abgebrochen');
 
   if (!Array.isArray(raw.participants)) return corrupt(id, 'Teilnehmer fehlen');
   const rawParticipants: readonly unknown[] = raw.participants;
@@ -98,11 +115,12 @@ export function validateStoredMatch(raw: unknown, idHint?: string): Result<Store
   }
 
   return ok({
-    schemaVersion: 1,
+    schemaVersion: MATCH_SCHEMA_VERSION,
     id: raw.id,
     createdAt,
     updatedAt,
     finishedAt,
+    abortedAt: aborted.value,
     participants,
     match: replayed.value,
     eventOrigins: origins,

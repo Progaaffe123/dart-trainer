@@ -12,13 +12,21 @@ export type Participant = { kind: 'human'; playerId: string } | { kind: 'bot'; n
 
 export type EventOrigin = 'human' | 'bot';
 
+/** Aktuelle Datensatzversion. Version 1 (ohne `abortedAt`) wird beim Lesen migriert. */
+export const MATCH_SCHEMA_VERSION = 2;
+
 export interface StoredMatch {
-  schemaVersion: 1;
+  schemaVersion: typeof MATCH_SCHEMA_VERSION;
   id: string;
   createdAt: string;
   updatedAt: string;
   /** `null`, solange das Spiel läuft. */
   finishedAt: string | null;
+  /**
+   * Zeitpunkt, zu dem das Spiel abgebrochen wurde; `null`, wenn nicht. Abgebrochene Spiele
+   * sind nicht fortsetzbar und werden nicht gewertet, ihre Darts bleiben gespeichert.
+   */
+  abortedAt: string | null;
   participants: Participant[];
   match: X01Match;
   /** Wer jedes Ereignis erzeugt hat; gleiche Länge wie `match.events`. */
@@ -44,7 +52,10 @@ export interface PlayerRepository {
 export interface MatchRepository {
   save(m: StoredMatch): Promise<Result<void, StorageError>>;
   get(id: string): Promise<Result<StoredMatch, StorageError>>;
-  /** Das zuletzt aktualisierte ladbare unfertige Spiel, sonst `null`; unladbare Datensätze stehen in `skipped`. */
+  /**
+   * Das zuletzt aktualisierte ladbare unfertige, nicht abgebrochene Spiel, sonst `null`;
+   * unladbare Datensätze stehen in `skipped`.
+   */
   findUnfinished(): Promise<Result<{ match: StoredMatch | null; skipped: SkippedRecord[] }, StorageError>>;
   /** Ladbare beendete Spiele, zuletzt beendetes zuerst; unladbare Datensätze stehen in `skipped`. */
   listFinished(): Promise<Result<{ matches: StoredMatch[]; skipped: SkippedRecord[] }, StorageError>>;

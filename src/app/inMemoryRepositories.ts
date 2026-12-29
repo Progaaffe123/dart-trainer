@@ -62,7 +62,7 @@ export function createInMemoryStore(): InMemoryStore {
       findUnfinished: () => {
         const all = allMatches();
         const latest = all.matches
-          .filter((m) => m.finishedAt === null)
+          .filter((m) => m.finishedAt === null && m.abortedAt === null)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         return Promise.resolve(ok({ match: latest ?? null, skipped: all.skipped }));
       },

@@ -26,11 +26,48 @@ describe('validateStoredMatch', () => {
     expect(r.ok && r.value.finishedAt).toBe('2026-12-21T12:00:00.000Z');
   });
 
+  it('akzeptiert abgebrochene Spiele (abortedAt als Text)', () => {
+    const r = validateStoredMatch(withChange((x) => (x.abortedAt = '2026-12-21T12:00:00.000Z')));
+    expect(r.ok && r.value.abortedAt).toBe('2026-12-21T12:00:00.000Z');
+  });
+
+  describe('Migration von Datensatzversion 1', () => {
+    const v1 = (change: (r: Record<string, unknown>) => void = () => undefined): unknown =>
+      withChange((r) => {
+        r.schemaVersion = 1;
+        delete r.abortedAt;
+        change(r);
+      });
+
+    it('liest ein laufendes Spiel der Version 1 als nicht abgebrochenes Spiel der Version 2', () => {
+      expect(validateStoredMatch(v1())).toEqual({ ok: true, value: storedMatch('m1') });
+    });
+
+    it('übernimmt finishedAt eines beendeten Spiels der Version 1', () => {
+      const r = validateStoredMatch(v1((x) => (x.finishedAt = '2026-12-21T12:00:00.000Z')));
+      expect(r.ok && r.value).toEqual({ ...storedMatch('m1'), finishedAt: '2026-12-21T12:00:00.000Z' });
+    });
+
+    it('prüft auch Datensätze der Version 1 vollständig', () => {
+      const r = validateStoredMatch(v1((x) => (x.eventOrigins = [])));
+      expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+    });
+  });
+
   const corrupt: [string, unknown][] = [
     ['kein Objekt', 'text'],
     ['null', null],
     ['Array', []],
-    ['falsche schemaVersion', withChange((r) => (r.schemaVersion = 2))],
+    ['falsche schemaVersion', withChange((r) => (r.schemaVersion = 3))],
+    ['abortedAt fehlt (Version 2)', withChange((r) => delete r.abortedAt)],
+    ['abortedAt Zahl', withChange((r) => (r.abortedAt = 3))],
+    [
+      'abgebrochen und beendet zugleich',
+      withChange((r) => {
+        r.abortedAt = '2026-12-21T12:00:00.000Z';
+        r.finishedAt = '2026-12-21T12:00:00.000Z';
+      }),
+    ],
     ['fehlende schemaVersion', withChange((r) => delete r.schemaVersion)],
     ['id keine Zeichenkette', withChange((r) => (r.id = 5))],
     ['createdAt fehlt', withChange((r) => delete r.createdAt)],
