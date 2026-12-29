@@ -774,6 +774,21 @@ body:has(.play) {
 
 /* Handy: die Werte stehen lesbar in einer eigenen Zeile unter Rest und Darts. */
 @media (orientation: portrait) and (max-width: 767px), (max-height: 599px) {
+  /* Kopfzeile mit Abbrechen, Spielregeln und Summe: höchstens so hoch wie die Tasten darin. */
+  .play__config {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  .play .play__abort {
+    padding: 0 10px;
+    font-size: 0.9rem;
+  }
+
+  .play .play__summe {
+    padding: 0 12px;
+  }
+
   .card {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.6fr);
     align-content: center;

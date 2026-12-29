@@ -36,6 +36,8 @@ for (const { name, width, height, scale, insets, shot } of VIEWPORTS) {
       await page.getByRole('button', { name: 'Triple', exact: true }).click();
       await page.getByRole('button', { name: '20', exact: true }).click();
       await expect(page.getByLabel('Andy Rest')).toHaveText('441');
+      // Die sichtbaren Ziffern zählen erst herunter; danach stehen sie auf dem echten Rest.
+      await expect(page.locator('.card__remaining [aria-hidden="true"]').first()).toHaveText('441');
 
       const top = await page.evaluate((insetTop) => {
         const effects = (e: Element): string[] => {
