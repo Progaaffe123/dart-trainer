@@ -10,12 +10,13 @@ export interface DbOptions {
 
 /**
  * Tabellen sind absichtlich `unknown`: Alles Gelesene wird vor der Verwendung validiert
- * (validateStoredMatch / validatePlayer), nichts wird blind als Typ angenommen.
+ * (validateStoredMatch, validateStoredGame, validatePlayer), nichts wird blind als Typ angenommen.
  */
 export class DartDb extends Dexie {
   players!: Table<unknown, string>;
   matches!: Table<unknown, string>;
   settings!: Table<unknown, string>;
+  games!: Table<unknown, string>;
 
   constructor(options: DbOptions = {}) {
     super(options.name ?? DB_NAME, {
@@ -30,6 +31,10 @@ export class DartDb extends Dexie {
     // Spiel-Datensätze der Version 1 werden beim Lesen migriert (validateStoredMatch).
     this.version(2).stores({
       settings: 'id',
+    });
+    // Version 3 legt nur die Tabelle für Trainingsspiele und Cricket an; alles andere bleibt unberührt.
+    this.version(3).stores({
+      games: 'id',
     });
   }
 }

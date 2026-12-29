@@ -30,6 +30,24 @@ export function createDart(number: number, multiplier: Multiplier): Result<Dart,
   return ok(Object.freeze({ kind: 'hit' as const, number, multiplier }));
 }
 
+/** Kaputte Struktur, z. B. in gespeicherten Daten. */
+export interface MalformedDart {
+  code: 'MALFORMED_DART';
+}
+
+function isMultiplier(n: unknown): n is Multiplier {
+  return n === 1 || n === 2 || n === 3;
+}
+
+/** Liest einen Dart aus ungeprüften (gespeicherten) Daten. */
+export function parseDart(raw: unknown): Result<Dart, DartError | MalformedDart> {
+  if (typeof raw !== 'object' || raw === null) return err({ code: 'MALFORMED_DART' });
+  const { kind, number, multiplier } = raw as Record<string, unknown>;
+  if (kind === 'miss') return ok(MISS);
+  if (kind !== 'hit' || typeof number !== 'number' || !isMultiplier(multiplier)) return err({ code: 'MALFORMED_DART' });
+  return createDart(number, multiplier);
+}
+
 export function dartScore(d: Dart): number {
   return d.kind === 'miss' ? 0 : d.number * d.multiplier;
 }

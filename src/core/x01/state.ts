@@ -1,4 +1,4 @@
-import { createDart, dartScore, isDouble, isTriple, type Dart, type DartError, type Multiplier } from '../dart';
+import { dartScore, isDouble, isTriple, parseDart, type Dart, type DartError } from '../dart';
 import { err, ok, type Result } from '../result';
 import type { OutMode, X01Config } from './config';
 import type { X01Error } from './errors';
@@ -331,19 +331,10 @@ function asRecord(v: unknown): Record<string, unknown> | null {
 }
 
 function checkDart(value: unknown): Result<null, DartError | MalformedEvent> {
-  const dart = asRecord(value);
-  if (dart === null) {
-    return err(MALFORMED);
-  }
-  if (dart.kind === 'miss') {
-    return ok(null);
-  }
-  const { number, multiplier } = dart;
-  if (dart.kind !== 'hit' || typeof number !== 'number' || !isIntInRange(multiplier, 1, MAX_DARTS_PER_VISIT)) {
-    return err(MALFORMED);
-  }
-  const created = createDart(number, multiplier as Multiplier);
-  return created.ok ? ok(null) : created;
+  const parsed = parseDart(value);
+  if (parsed.ok) return ok(null);
+  const { error } = parsed;
+  return err(error.code === 'MALFORMED_DART' ? MALFORMED : error);
 }
 
 /** Strukturprüfung eines Ereignisses (für gespeicherte Daten, die nicht über addEvent entstanden sind). */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { InputQueue, type Discarded, type DiscardReason, type Failure, type QueuedInput } from '../../app/inputQueue';
+import { InputQueue } from '../../app/inputQueue';
 import { describeAppError } from '../../app/appError';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
 import type { Player, Settings, StoredMatch } from '../../app/ports';
@@ -8,14 +8,16 @@ import { dartLabel, type Dart } from '../../core/dart';
 import { AbortDialog } from '../components/AbortDialog';
 import { DartPad } from '../components/DartPad';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { LoadingScreen } from '../components/LoadingScreen';
+import { PlayBanners } from '../components/PlayBanners';
 import { Scoreboard } from '../components/Scoreboard';
 import { UndoKey } from '../components/UndoKey';
 import { DartCountPrompt, VisitTotalPad, type DartCounts } from '../components/VisitTotalPad';
 import { useServices } from '../services';
+import { useBotTurn, usePlayQueue } from '../usePlayQueue';
 import { SummaryScreen } from './SummaryScreen';
 
-/** Pause vor jedem Bot-Dart, damit man sieht, was er nacheinander wirft. */
-export const BOT_DELAY_MS = 900;
+export { BOT_DELAY_MS } from '../usePlayQueue';
 /** So lange bleibt die Gewinner-Aufnahme nach einem Bot-Checkout stehen. */
 export const CHECKOUT_HOLD_MS = 1500;
 
@@ -32,37 +34,6 @@ interface PendingTotal {
   askDouble: boolean;
 }
 
-/** Speicherfehler bei einer Eingabe: der Wurf ist weder gespeichert noch gezählt. */
-function describeFailure(input: QueuedInput, failure: Failure): string {
-  if ('thrown' in failure) return `Unerwarteter Fehler: ${failure.thrown} Es wurde nichts verändert.`;
-  const text = describeAppError(failure.error);
-  if (input.kind === 'abort') return `Das Spiel wurde nicht abgebrochen: ${text}`;
-  const what = input.label;
-  return failure.error.code === 'STORAGE' ? `Nicht gespeichert: ${what} wurde nicht gezählt. ${text}` : text;
-}
-
-function describeLost(lost: number): string {
-  if (lost === 0) return '';
-  return lost === 1
-    ? ' 1 weitere Eingabe wurde ebenfalls nicht gezählt.'
-    : ` ${String(lost)} weitere Eingaben wurden ebenfalls nicht gezählt.`;
-}
-
-const DISCARD_REASONS: Readonly<Record<DiscardReason, string>> = {
-  botTurn: 'Der Bot ist am Zug.',
-  visitEnded: 'Die Aufnahme war mit Bust oder Checkout beendet.',
-};
-
-function describeDiscarded({ dropped, undone }: Discarded, reason: DiscardReason): string {
-  const which = undone.length === 1 ? 'die nicht gezählte Eingabe' : 'die nicht gezählten Eingaben';
-  const taken = `${which} ${undone.join(', ')}`;
-  const undoNote = `Rückgängig hat nur ${taken} zurückgenommen`;
-  if (dropped.length === 0) return `${undoNote}: ${DISCARD_REASONS[reason]}`;
-  const what = dropped.length === 1 ? '1 Eingabe wurde' : `${String(dropped.length)} Eingaben wurden`;
-  const message = `${what} nicht gezählt (${dropped.join(', ')}): ${DISCARD_REASONS[reason]}`;
-  return undone.length === 0 ? message : `${message} ${undoNote}.`;
-}
-
 export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const { matchService, playerService, settingsService } = useServices();
   const [stored, setStored] = useState<StoredMatch | null>(null);
@@ -70,16 +41,8 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** Einstellungen nicht ladbar: Das Spiel läuft mit den Standardwerten, der Hinweis bleibt bis zum Schließen. */
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  /** Speicherfehler bleiben sichtbar, bis wieder erfolgreich gespeichert wurde. */
-  const [storageWarning, markStorageWarning] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  /** Laufende und wartende Änderungen. */
-  const [queued, setQueued] = useState(0);
-  /** Hinweis auf verworfene Eingaben; bleibt bis zur nächsten Eingabe oder zum Schließen. */
-  const [notice, setNotice] = useState<string | null>(null);
-  const [botStalled, setBotStalled] = useState(false);
   /** Der Bot hat gerade ausgecheckt; seine Aufnahme wird noch gezeigt. */
   const [holding, setHolding] = useState(false);
   const [totalMode, setTotalMode] = useState(false);
@@ -87,10 +50,16 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const [pending, setPending] = useState<PendingTotal | null>(null);
   /** Die Frage „Spiel abbrechen?“ ist offen: Tastatur und Bot pausieren. */
   const [confirmingAbort, setConfirmingAbort] = useState(false);
-  /** Der Abbruch ist gespeichert; danach geht es zur Startseite. */
-  const [aborted, setAborted] = useState(false);
-  /** Der Abbruch wartet in der Schlange: nichts mehr eintippen. */
-  const [aborting, setAborting] = useState(false);
+  const input = usePlayQueue<StoredMatch>({
+    createQueue: (report) => new InputQueue(report),
+    onSaved: (saved, next) => {
+      setStored(next);
+      // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
+      setHolding(saved.kind === 'bot' && isBotCheckout(next));
+    },
+    onAborted: onHome,
+  });
+  const { error, setError, submit, busy, aborting, aborted } = input;
 
   useEffect(() => {
     let active = true;
@@ -110,59 +79,12 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     return () => {
       active = false;
     };
-  }, [matchService, playerService, settingsService, matchId, loadAttempt]);
+  }, [matchService, playerService, settingsService, matchId, loadAttempt, setError]);
 
   const view = useMemo(() => {
     if (stored === null) return null;
     return (holding ? buildCheckoutView(stored, players, settings) : null) ?? buildMatchView(stored, players, settings);
   }, [stored, players, settings, holding]);
-
-  /** Alle Änderungen laufen nacheinander; der Anzeigezustand ändert sich nur nach erfolgreichem Speichern. */
-  const [queue] = useState(
-    () =>
-      new InputQueue({
-        size: setQueued,
-        saved: (input, next) => {
-          if (input.kind === 'abort') {
-            setAborted(true);
-            return;
-          }
-          setStored(next);
-          // Nur nach einem Bot-Wurf; jede andere Änderung (z. B. Rückgängig) beendet die Pause.
-          setHolding(input.kind === 'bot' && isBotCheckout(next));
-          setError(null);
-          markStorageWarning(false);
-        },
-        failed: (input, failure, lost, dropped) => {
-          const storage = 'error' in failure && failure.error.code === 'STORAGE';
-          // Ein wartender Abbruch fällt mit weg, wenn eine Eingabe davor scheitert: klar sagen.
-          const abortLost = dropped.some((d) => d.kind === 'abort');
-          setAborting(false);
-          const lostText = describeLost(abortLost ? lost - 1 : lost);
-          setError(
-            describeFailure(input, failure) +
-              lostText +
-              (abortLost ? ' Das Spiel wurde nicht abgebrochen, bitte erneut versuchen.' : ''),
-          );
-          markStorageWarning(storage);
-          // Sonst würde der nächste Bot-Wurf die Meldung gleich wieder löschen.
-          if (storage || input.kind === 'bot') setBotStalled(true);
-        },
-        discarded: (inputs, reason) => {
-          setNotice(describeDiscarded(inputs, reason));
-        },
-      }),
-  );
-
-  const submit = useCallback(
-    (input: QueuedInput) => {
-      if (!storageWarning) setError(null);
-      if (input.kind !== 'bot') setNotice(null);
-      setBotStalled(false);
-      queue.push(input);
-    },
-    [queue, storageWarning],
-  );
 
   useEffect(() => {
     if (!holding) return;
@@ -174,88 +96,38 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     };
   }, [holding]);
 
-  useEffect(() => {
-    if (aborted) onHome();
-  }, [aborted, onHome]);
-
-  const busy = queued > 0;
-  const isBotTurn = view?.isBotTurn === true;
-  useEffect(() => {
-    // Der Bot wartet, bis alle Eingaben gespeichert sind und niemand gerade abbrechen will.
-    if (!isBotTurn || busy || botStalled || confirmingAbort || aborted) return;
-    const timer = setTimeout(() => {
-      submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
-    }, BOT_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [isBotTurn, busy, botStalled, confirmingAbort, aborted, stored, matchService, matchId, submit]);
+  const throwBotDart = useCallback(() => {
+    submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
+  }, [submit, matchService, matchId]);
+  // Der Bot wartet, bis alle Eingaben gespeichert sind und niemand gerade abbrechen will.
+  useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort, stored, throwBotDart);
 
   if (view === null) {
     return (
-      <main className="screen">
-        {error !== null && (
-          <ErrorBanner
-            message={error}
-            onDismiss={() => {
-              setError(null);
-            }}
-          />
-        )}
-        {loadFailed ? (
-          <div className="stack">
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => {
-                setLoadFailed(false);
-                setError(null);
-                setLoadAttempt((n) => n + 1);
-              }}
-            >
-              Erneut versuchen
-            </button>
-            <button type="button" className="btn" onClick={onHome}>
-              Startseite
-            </button>
-          </div>
-        ) : (
-          <p className="hint">Spiel wird geladen …</p>
-        )}
-      </main>
+      <LoadingScreen
+        error={error}
+        failed={loadFailed}
+        onDismiss={() => {
+          setError(null);
+        }}
+        onRetry={() => {
+          setLoadFailed(false);
+          setError(null);
+          setLoadAttempt((n) => n + 1);
+        }}
+        onHome={onHome}
+      />
     );
   }
 
-  const stalled = botStalled && view.isBotTurn;
   const banner = (
     <>
-      {error !== null && (
-        <ErrorBanner
-          message={stalled ? `${error} Mit ✕ wird der Bot-Wurf erneut versucht.` : error}
-          {...(storageWarning && !stalled
-            ? {}
-            : {
-                onDismiss: () => {
-                  setError(null);
-                  markStorageWarning(false);
-                  setBotStalled(false);
-                },
-              })}
-        />
-      )}
+      <PlayBanners input={input} isBotTurn={view.isBotTurn} />
       {settingsError !== null && (
         <ErrorBanner
           message={settingsError}
           onDismiss={() => {
             setSettingsError(null);
-          }}
-        />
-      )}
-      {notice !== null && (
-        <ErrorBanner
-          message={notice}
-          onDismiss={() => {
-            setNotice(null);
           }}
         />
       )}
@@ -360,7 +232,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
             Abbrechen
           </button>
           <div className="play__status">
-            {view.isBotTurn && !botStalled ? (
+            {view.isBotTurn && !input.botStalled ? (
               <p className="play__info play__info--bot">{botName} wirft …</p>
             ) : holding ? (
               <p className="play__info play__info--bot">{botName} hat ausgecheckt!</p>
@@ -413,8 +285,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           }}
           onAbort={() => {
             setConfirmingAbort(false);
-            setAborting(true);
-            submit({ kind: 'abort', name: 'Abbrechen', label: 'Das Abbrechen', run: () => matchService.abort(matchId) });
+            input.abort(() => matchService.abort(matchId));
           }}
         />
       )}

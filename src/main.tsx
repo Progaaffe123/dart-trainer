@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { GameService } from './app/gameService';
 import { createInMemoryStore } from './app/inMemoryRepositories';
 import { MatchService } from './app/matchService';
 import { PlayerService } from './app/playerService';
@@ -28,6 +29,7 @@ async function bootstrap(): Promise<void> {
   const idGen = () => crypto.randomUUID();
   const services = {
     matchService: new MatchService(store.matches, seededRng(randomSeed()), clock, idGen),
+    gameService: new GameService(store.games, seededRng(randomSeed()), clock, idGen),
     playerService: new PlayerService(store.players, clock, idGen),
     settingsService: new SettingsService(store.settings),
   };

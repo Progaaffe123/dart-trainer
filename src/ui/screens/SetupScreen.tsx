@@ -1,13 +1,13 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useState } from 'react';
 import { describeAppError } from '../../app/appError';
-import type { Participant, Player } from '../../app/ports';
-import { BOT_LEVELS, botSkillForLevel, type BotLevel } from '../../core/bot';
-import { MAX_PLAYERS, type InMode, type OutMode, type X01Config } from '../../core/x01/config';
+import type { InMode, OutMode, X01Config } from '../../core/x01/config';
+import { Choice } from '../components/Choice';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { isReady, ParticipantPicker, type Entry } from '../components/ParticipantPicker';
+import { Stepper } from '../components/Stepper';
 import { useServices } from '../services';
 
 const START_SCORES = [301, 501, 701] as const;
-const MAX_COUNT = 20;
 
 const IN_MODES: readonly { value: InMode; label: string }[] = [
   { value: 'straight', label: 'Straight-In' },
@@ -19,159 +19,22 @@ const OUT_MODES: readonly { value: OutMode; label: string }[] = [
   { value: 'master', label: 'Master-Out' },
 ];
 
-interface Entry {
-  key: number;
-  label: string;
-  participant: Participant;
-}
-
-const botName = (level: BotLevel) => `Bot (${BOT_LEVELS.find((l) => l.level === level)?.label ?? level})`;
-
-interface ChoiceProps<T extends string | number> {
-  legend: string;
-  name: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}
-
-function Choice<T extends string | number>({ legend, name, options, value, onChange }: ChoiceProps<T>) {
-  return (
-    <fieldset className="choice">
-      <legend>{legend}</legend>
-      <div className="choice__options">
-        {options.map((o) => (
-          <label key={o.value} className="chip">
-            <input
-              type="radio"
-              name={name}
-              checked={o.value === value}
-              onChange={() => {
-                onChange(o.value);
-              }}
-            />
-            <span>{o.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-interface StepperProps {
-  label: string;
-  /** Zugänglicher Kurzname für die Knöpfe, z. B. "Legs". */
-  name: string;
-  value: number;
-  onChange: (value: number) => void;
-}
-
-function Stepper({ label, name, value, onChange }: StepperProps) {
-  return (
-    <div className="stepper">
-      <span className="stepper__label">{label}</span>
-      <button
-        type="button"
-        className="btn btn--icon"
-        aria-label={`${name} verringern`}
-        disabled={value <= 1}
-        onClick={() => {
-          onChange(value - 1);
-        }}
-      >
-        −
-      </button>
-      <output className="stepper__value" aria-label={label}>
-        {value}
-      </output>
-      <button
-        type="button"
-        className="btn btn--icon"
-        aria-label={`${name} erhöhen`}
-        disabled={value >= MAX_COUNT}
-        onClick={() => {
-          onChange(value + 1);
-        }}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
 interface SetupScreenProps {
   onBack: () => void;
   onStarted: (matchId: string) => void;
 }
 
 export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
-  const { matchService, playerService } = useServices();
+  const { matchService } = useServices();
   const [startScore, setStartScore] = useState<301 | 501 | 701>(501);
   const [inMode, setInMode] = useState<InMode>('straight');
   const [outMode, setOutMode] = useState<OutMode>('double');
   const [legs, setLegs] = useState(1);
   const [sets, setSets] = useState(1);
 
-  const [players, setPlayers] = useState<Player[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [nextKey, setNextKey] = useState(1);
-  const [newPlayerName, setNewPlayerName] = useState('');
-  const [botLevel, setBotLevel] = useState<BotLevel>('leicht');
-  const [customBotName, setCustomBotName] = useState<string | null>(null);
-
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void playerService.list().then((result) => {
-      if (!active) return;
-      if (result.ok) {
-        setPlayers(result.value);
-      } else {
-        setError(describeAppError(result.error));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [playerService]);
-
-  const full = entries.length >= MAX_PLAYERS;
-  const chosenIds = new Set(
-    entries.flatMap((e) => (e.participant.kind === 'human' ? [e.participant.playerId] : [])),
-  );
-  const available = players.filter((p) => !chosenIds.has(p.id));
-  const hasHuman = entries.some((e) => e.participant.kind === 'human');
-  const shownBotName = customBotName ?? botName(botLevel);
-
-  const addEntry = (label: string, participant: Participant) => {
-    if (entries.length >= MAX_PLAYERS) return;
-    setEntries((current) => [...current, { key: nextKey, label, participant }]);
-    setNextKey((k) => k + 1);
-  };
-
-  const addPlayer = (player: Player) => {
-    addEntry(player.name, { kind: 'human', playerId: player.id });
-  };
-
-  const createPlayer = async (event: SyntheticEvent) => {
-    event.preventDefault();
-    const result = await playerService.create(newPlayerName);
-    if (!result.ok) {
-      setError(describeAppError(result.error));
-      return;
-    }
-    setError(null);
-    setPlayers((current) => [...current, result.value]);
-    setNewPlayerName('');
-    addPlayer(result.value);
-  };
-
-  const addBot = () => {
-    const name = shownBotName.trim() === '' ? botName(botLevel) : shownBotName.trim();
-    addEntry(name, { kind: 'bot', name, skill: botSkillForLevel(botLevel) });
-  };
 
   const start = async () => {
     setStarting(true);
@@ -218,102 +81,12 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
         <Stepper label="Sets (first to)" name="Sets" value={sets} onChange={setSets} />
       </section>
 
-      <section className="stack" aria-label="Teilnehmer">
-        <h2>Teilnehmer</h2>
-        <ul className="list">
-          {entries.map((e) => (
-            <li key={e.key} className="list__item list__item--row">
-              <span>{e.label}</span>
-              <button
-                type="button"
-                className="btn btn--small"
-                aria-label={`${e.label} entfernen`}
-                onClick={() => {
-                  setEntries((current) => current.filter((x) => x.key !== e.key));
-                }}
-              >
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-        {entries.length === 0 && <p className="hint">Mindestens ein Teilnehmer</p>}
-        {entries.length > 0 && !hasHuman && <p className="hint">Mindestens ein menschlicher Spieler</p>}
-        {full && <p className="hint">Maximal 4 Teilnehmer</p>}
-
-        {available.length > 0 && (
-          <div className="row row--wrap">
-            {available.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="btn"
-                disabled={full}
-                aria-label={`${p.name} hinzufügen`}
-                onClick={() => {
-                  addPlayer(p);
-                }}
-              >
-                + {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <form className="row row--wrap" onSubmit={(e) => void createPlayer(e)}>
-          <label className="field field--grow">
-            <span>Neuer Spieler</span>
-            <input
-              type="text"
-              value={newPlayerName}
-              maxLength={40}
-              onChange={(e) => {
-                setNewPlayerName(e.target.value);
-              }}
-            />
-          </label>
-          <button type="submit" className="btn" disabled={full}>
-            Anlegen und hinzufügen
-          </button>
-        </form>
-
-        <div className="stack bot-box">
-          <div className="levels" role="group" aria-label="Bot-Stärke">
-            {BOT_LEVELS.map((l) => (
-              <button
-                key={l.level}
-                type="button"
-                className={l.level === botLevel ? 'btn btn--level btn--primary' : 'btn btn--level'}
-                aria-pressed={l.level === botLevel}
-                onClick={() => {
-                  setBotLevel(l.level);
-                }}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <label className="field">
-            <span>Bot-Name</span>
-            <input
-              type="text"
-              value={shownBotName}
-              maxLength={40}
-              onChange={(e) => {
-                setCustomBotName(e.target.value);
-              }}
-            />
-          </label>
-          <button type="button" className="btn" disabled={full} onClick={addBot}>
-            Bot hinzufügen
-          </button>
-        </div>
-      </section>
+      <ParticipantPicker entries={entries} onChange={setEntries} minimum={1} onError={setError} />
 
       <button
         type="button"
         className="btn btn--primary btn--wide"
-        disabled={!hasHuman || starting}
+        disabled={!isReady(entries, 1) || starting}
         onClick={() => void start()}
       >
         Spiel starten

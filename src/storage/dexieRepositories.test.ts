@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { describeRepositoryContract, storedMatch } from '../testing/repositoryContract';
+import { describeRepositoryContract, storedGame, storedMatch } from '../testing/repositoryContract';
 import { DartDb, requestPersistentStorage } from './db';
 import { createDexieStore, type DexieStore } from './dexieRepositories';
 
@@ -176,8 +176,65 @@ describe('Datenbank-Upgrade von Version 1 (ohne Einstellungen)', () => {
     expect(await store.settings.load()).toEqual({ ok: true, value: null });
     expect((await store.settings.save({ preferredDouble: 20 })).ok).toBe(true);
     expect(await store.settings.load()).toEqual({ ok: true, value: { preferredDouble: 20 } });
-    expect(store.db.verno).toBe(2);
+    expect(store.db.verno).toBe(3);
     store.db.close();
+  });
+});
+
+describe('Datenbank-Upgrade von Version 2 (ohne Trainingsspiele und Cricket)', () => {
+  it('behält Spieler, Spiele und Einstellungen und legt die Tabelle für die neuen Spiele an', async () => {
+    const indexedDB = new IDBFactory();
+    const name = 'upgrade-test-2';
+    const old = new Dexie(name, { indexedDB, IDBKeyRange });
+    old.version(1).stores({ players: 'id', matches: 'id, finishedAt, updatedAt' });
+    old.version(2).stores({ settings: 'id' });
+    const player = { id: 'a', name: 'Andy', createdAt: '2026-12-21T09:00:00.000Z' };
+    const finished = storedMatch('fertig', { finishedAt: '2026-12-21T12:00:00.000Z' });
+    await old.table('players').put(player);
+    await old.table('matches').bulkPut([storedMatch('laufend'), finished]);
+    await old.table('settings').put({ id: 'app', schemaVersion: 1, preferredDouble: 16 });
+    old.close();
+
+    const store = createDexieStore({ indexedDB, IDBKeyRange, name });
+    expect(await store.players.list()).toEqual({ ok: true, value: [player] });
+    expect(await store.matches.get('laufend')).toEqual({ ok: true, value: storedMatch('laufend') });
+    expect(await store.matches.listFinished()).toEqual({ ok: true, value: { matches: [finished], skipped: [] } });
+    expect(await store.settings.load()).toEqual({ ok: true, value: { preferredDouble: 16 } });
+    expect(await store.games.listFinished()).toEqual({ ok: true, value: { games: [], skipped: [] } });
+    expect((await store.games.save(storedGame('neu'))).ok).toBe(true);
+    expect(await store.games.get('neu')).toEqual({ ok: true, value: storedGame('neu') });
+    store.db.close();
+  });
+});
+
+describe('Dexie-Trainingsspiele: Fehlerfälle', () => {
+  it('überspringt beschädigte Datensätze und meldet sie', async () => {
+    const store = freshStore();
+    const end = '2026-12-29T12:00:00.000Z';
+    await store.games.save(storedGame('ok'));
+    await store.games.save(storedGame('ok-fertig', { finishedAt: end }));
+    await store.db.games.put({ ...storedGame('kaputt'), schemaVersion: 9 });
+    await store.db.games.put({ ...storedGame('kaputt-fertig', { finishedAt: end }), eventOrigins: [] });
+    const open = await store.games.findUnfinished();
+    expect(open.ok && open.value.game?.id).toBe('ok');
+    expect(open.ok && open.value.skipped.map((s) => s.id)).toEqual(['kaputt']);
+    const finished = await store.games.listFinished();
+    expect(finished.ok && finished.value.games.map((g) => g.id)).toEqual(['ok-fertig']);
+    expect(finished.ok && finished.value.skipped.map((s) => s.id)).toEqual(['kaputt-fertig']);
+  });
+
+  it('get meldet einen beschädigten Datensatz als CORRUPT_DATA', async () => {
+    const store = freshStore();
+    await store.db.games.put({ ...storedGame('g'), game: { config: { type: 'ufo' }, playerCount: 2, darts: [] } });
+    const r = await store.games.get('g');
+    expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+  });
+
+  it('bildet vollen Speicher auf QUOTA_EXCEEDED ab', async () => {
+    const store = freshStore();
+    vi.spyOn(store.db.games, 'put').mockRejectedValue(namedError('QuotaExceededError'));
+    const r = await store.games.save(storedGame('g'));
+    expect(!r.ok && r.error.code).toBe('QUOTA_EXCEEDED');
   });
 });
 

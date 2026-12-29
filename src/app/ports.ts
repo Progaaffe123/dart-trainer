@@ -1,5 +1,6 @@
 import type { BotSkill } from '../core/bot';
 import type { PreferredDouble } from '../core/checkout';
+import type { Game } from '../core/games/game';
 import type { Result } from '../core/result';
 import type { X01Match } from '../core/x01/match';
 
@@ -34,6 +35,22 @@ export interface StoredMatch {
   eventOrigins: EventOrigin[];
 }
 
+export const GAME_SCHEMA_VERSION = 1;
+
+/** Ein Trainingsspiel oder Cricket; Zeitpunkte und Teilnehmer wie bei `StoredMatch`. */
+export interface StoredGame {
+  schemaVersion: typeof GAME_SCHEMA_VERSION;
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+  abortedAt: string | null;
+  participants: Participant[];
+  game: Game;
+  /** Wer jeden Dart geworfen hat; gleiche Länge wie `game.darts`. */
+  eventOrigins: EventOrigin[];
+}
+
 export interface StorageError {
   code: 'STORAGE_UNAVAILABLE' | 'QUOTA_EXCEEDED' | 'NOT_FOUND' | 'CORRUPT_DATA' | 'UNKNOWN';
   message: string;
@@ -60,6 +77,14 @@ export interface MatchRepository {
   findUnfinished(): Promise<Result<{ match: StoredMatch | null; skipped: SkippedRecord[] }, StorageError>>;
   /** Ladbare beendete Spiele, zuletzt beendetes zuerst; unladbare Datensätze stehen in `skipped`. */
   listFinished(): Promise<Result<{ matches: StoredMatch[]; skipped: SkippedRecord[] }, StorageError>>;
+}
+
+/** Trainingsspiele und Cricket; verhält sich wie `MatchRepository`. */
+export interface GameRepository {
+  save(g: StoredGame): Promise<Result<void, StorageError>>;
+  get(id: string): Promise<Result<StoredGame, StorageError>>;
+  findUnfinished(): Promise<Result<{ game: StoredGame | null; skipped: SkippedRecord[] }, StorageError>>;
+  listFinished(): Promise<Result<{ games: StoredGame[]; skipped: SkippedRecord[] }, StorageError>>;
 }
 
 /** Einstellungen der App (gelten für alle menschlichen Spieler). */

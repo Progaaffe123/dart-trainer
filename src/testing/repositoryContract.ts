@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MatchRepository, Player, PlayerRepository, SettingsRepository, StoredMatch } from '../app/ports';
+import type {
+  GameRepository,
+  MatchRepository,
+  Player,
+  PlayerRepository,
+  SettingsRepository,
+  StoredGame,
+  StoredMatch,
+} from '../app/ports';
 import { addEvent, newMatch, type X01Config, type X01Match } from '../core/x01/match';
-import { createDart } from '../core/dart';
+import { createDart, MISS } from '../core/dart';
 
 const CONFIG: X01Config = { startScore: 501, inMode: 'straight', outMode: 'double', legsToWinSet: 1, setsToWinMatch: 1 };
 
@@ -38,9 +46,28 @@ export function storedMatch(id: string, overrides: Partial<StoredMatch> = {}): S
   };
 }
 
+export function storedGame(id: string, overrides: Partial<StoredGame> = {}): StoredGame {
+  return {
+    schemaVersion: 1,
+    id,
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:05:00.000Z',
+    finishedAt: null,
+    abortedAt: null,
+    participants: [
+      { kind: 'human', playerId: 'p1' },
+      { kind: 'bot', name: 'Bot', skill: { targetAverage: 55 } },
+    ],
+    game: { config: { type: 'cricket' }, playerCount: 2, darts: [{ kind: 'hit', number: 20, multiplier: 3 }, MISS] },
+    eventOrigins: ['human', 'human'],
+    ...overrides,
+  };
+}
+
 export interface RepositoryFixture {
   players: PlayerRepository;
   matches: MatchRepository;
+  games: GameRepository;
   settings: SettingsRepository;
 }
 
@@ -203,6 +230,59 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
 
       it('listFinished ohne Spiele liefert eine leere Liste', async () => {
         expect(await fx.matches.listFinished()).toEqual({ ok: true, value: { matches: [], skipped: [] } });
+      });
+    });
+
+    describe('games', () => {
+      it('Roundtrip: save dann get liefert dasselbe Spiel, erneutes Speichern überschreibt', async () => {
+        expect(await fx.games.save(storedGame('g1'))).toEqual({ ok: true, value: undefined });
+        expect(await fx.games.get('g1')).toEqual({ ok: true, value: storedGame('g1') });
+        const later = storedGame('g1', { updatedAt: '2026-12-29T11:00:00.000Z' });
+        await fx.games.save(later);
+        expect(await fx.games.get('g1')).toEqual({ ok: true, value: later });
+      });
+
+      it('get einer unbekannten id liefert NOT_FOUND', async () => {
+        const r = await fx.games.get('x');
+        expect(!r.ok && r.error.code).toBe('NOT_FOUND');
+      });
+
+      it('save lehnt einen ungültigen Datensatz ab und behält den alten', async () => {
+        await fx.games.save(storedGame('g1'));
+        const r = await fx.games.save(storedGame('g1', { eventOrigins: [] }));
+        expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+        expect(await fx.games.get('g1')).toEqual({ ok: true, value: storedGame('g1') });
+      });
+
+      it('speichert und liefert Kopien', async () => {
+        const g = storedGame('g1');
+        await fx.games.save(g);
+        g.participants.length = 0;
+        const first = await fx.games.get('g1');
+        if (first.ok) first.value.eventOrigins.length = 0;
+        expect(await fx.games.get('g1')).toEqual({ ok: true, value: storedGame('g1') });
+      });
+
+      it('findUnfinished liefert das zuletzt aktualisierte laufende Spiel, keine beendeten oder abgebrochenen', async () => {
+        expect(await fx.games.findUnfinished()).toEqual({ ok: true, value: { game: null, skipped: [] } });
+        await fx.games.save(storedGame('alt', { updatedAt: '2026-12-29T10:00:00.000Z' }));
+        await fx.games.save(storedGame('neu', { updatedAt: '2026-12-29T12:00:00.000Z' }));
+        await fx.games.save(storedGame('mitte', { updatedAt: '2026-12-29T11:00:00.000Z' }));
+        const end = '2026-12-29T13:00:00.000Z';
+        await fx.games.save(storedGame('fertig', { updatedAt: end, finishedAt: end }));
+        await fx.games.save(storedGame('abgebrochen', { updatedAt: end, abortedAt: end }));
+        const r = await fx.games.findUnfinished();
+        expect(r.ok && r.value.game?.id).toBe('neu');
+      });
+
+      it('listFinished liefert nur beendete Spiele, zuletzt beendetes zuerst', async () => {
+        await fx.games.save(storedGame('laufend'));
+        await fx.games.save(storedGame('abgebrochen', { abortedAt: '2026-12-29T13:00:00.000Z' }));
+        await fx.games.save(storedGame('f1', { finishedAt: '2026-12-29T10:30:00.000Z' }));
+        await fx.games.save(storedGame('f2', { finishedAt: '2026-12-29T12:30:00.000Z' }));
+        const r = await fx.games.listFinished();
+        expect(r.ok && r.value.games.map((g) => g.id)).toEqual(['f2', 'f1']);
+        expect(r.ok && r.value.skipped).toEqual([]);
       });
     });
   });

@@ -2,9 +2,8 @@ import { dartLabel, dartScore, type Dart } from '../core/dart';
 import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
 import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
 import { computeState, type OutMode, type X01Config, type VisitRecord, type X01State } from '../core/x01/match';
-import type { Participant, Player, Settings, StoredMatch } from './ports';
-
-export const UNKNOWN_PLAYER_NAME = 'Unbekannter Spieler';
+import { participantName } from './participants';
+import type { Player, Settings, StoredMatch } from './ports';
 
 export interface ParticipantView {
   name: string;
@@ -73,11 +72,6 @@ export function summarizeConfig(c: X01Config): string {
       : `First to ${legs}`,
   );
   return parts.join(' · ');
-}
-
-function participantName(p: Participant, players: readonly Player[]): string {
-  if (p.kind === 'bot') return p.name;
-  return players.find((x) => x.id === p.playerId)?.name ?? UNKNOWN_PLAYER_NAME;
 }
 
 /** Mindestanzahl Darts für einen Checkout vom Stand zu Beginn der laufenden Aufnahme; `null`, wenn keiner möglich ist. */
