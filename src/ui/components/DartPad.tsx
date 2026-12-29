@@ -7,6 +7,8 @@ interface DartPadProps {
   onDart: (dart: Dart) => void;
   onUndo: () => void;
   undoDisabled?: boolean;
+  /** Angebotene Zahlen; ohne Angabe alle. */
+  numbers?: readonly number[];
 }
 
 /** Ohne Umschalter zählt eine Zahl als Single; Double und Triple gelten nur für den nächsten Dart. */
@@ -14,9 +16,9 @@ const TOGGLES: readonly { label: string; value: Multiplier }[] = [
   { label: 'Double', value: 2 },
   { label: 'Triple', value: 3 },
 ];
-const NUMBERS: readonly number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
+const ALL_NUMBERS: readonly number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
-export function DartPad({ disabled, onDart, onUndo, undoDisabled = false }: DartPadProps) {
+export function DartPad({ disabled, onDart, onUndo, undoDisabled = false, numbers = ALL_NUMBERS }: DartPadProps) {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
 
   const throwDart = (dart: Dart) => {
@@ -35,8 +37,12 @@ export function DartPad({ disabled, onDart, onUndo, undoDisabled = false }: Dart
 
   return (
     <div className="dartpad">
-      <div className="dartpad__numbers" role="group" aria-label="Zahlen">
-        {NUMBERS.map((n) => (
+      <div
+        className={numbers.length < ALL_NUMBERS.length ? 'dartpad__numbers dartpad__numbers--few' : 'dartpad__numbers'}
+        role="group"
+        aria-label="Zahlen"
+      >
+        {numbers.map((n) => (
           <button
             key={n}
             type="button"

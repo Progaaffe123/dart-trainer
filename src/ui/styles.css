@@ -967,3 +967,229 @@ body:has(.play) {
     padding-inline: 16px 10px;
   }
 }
+
+/* Trainingsspiele und Cricket ------------------------------------------------------------------ */
+
+.record {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.summary__result {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* Nur Cricket-Zahlen: weniger, dafür größere Tasten. */
+.dartpad__numbers--few {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Sieben Zahlen: Die letzte (Bull) füllt die zweite Reihe. */
+.dartpad__numbers--few > :last-child {
+  grid-column: span 2;
+}
+
+.attemptpad {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 3fr 2fr;
+  gap: 8px;
+  min-height: 0;
+}
+
+.attemptpad__hit {
+  grid-column: 1 / -1;
+  font-size: 1.8rem;
+}
+
+.training {
+  /* Vor `flex: none` der übrigen Kinder von .play__board. */
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.play__board > .training,
+.play__board > .cricket {
+  flex: 1 0 auto;
+}
+
+.training__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.training__label {
+  color: var(--muted);
+}
+
+.training__headline {
+  font-size: clamp(3rem, 11dvh, 9rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.training__values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.training__values > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.training__values dt {
+  color: var(--muted);
+  font-size: var(--card-stat);
+}
+
+.training__values dd {
+  margin: 0;
+  font-size: var(--card-dart);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cricket {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.cricket__table {
+  flex: 1;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.cricket__table th,
+.cricket__table td {
+  padding: 0 2px;
+  text-align: center;
+}
+
+.cricket__table tr > :first-child {
+  width: 3.4rem;
+  font-size: var(--card-dart);
+  font-weight: 800;
+}
+
+.cricket__row > * {
+  border-top: 1px solid var(--surface-2);
+}
+
+/* Zu bei allen: Die Zahl bringt nichts mehr. */
+.cricket__row--dead {
+  opacity: 0.35;
+}
+
+.cricket__player--active,
+.cricket__cell--active {
+  background: var(--surface-2);
+}
+
+.cricket__player--active {
+  box-shadow: inset 0 4px 0 var(--accent);
+}
+
+.cricket__name {
+  display: block;
+  overflow: hidden;
+  padding-top: 5px;
+  font-size: var(--card-name);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cricket__name--bot {
+  color: var(--accent);
+}
+
+.cricket__points {
+  display: block;
+  font-size: var(--card-rest);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+/* Wessen Aufnahme gezeigt wird, links neben den Darts. */
+.cricket__visit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.cricket__visit > .cricket__name {
+  padding: 0 0 0 4px;
+}
+
+.marks {
+  display: block;
+  height: clamp(17px, 3.1dvh, 40px);
+  margin: 1px auto;
+  fill: none;
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-width: 2.6;
+}
+
+.marks--closed {
+  stroke: var(--accent);
+}
+
+/* Cricket hat nur drei Tastenreihen: Die Tafel bekommt den gewonnenen Platz. */
+.play:has(.cricket) {
+  --pad-h: min(290px, 38dvh);
+}
+
+@media (min-width: 768px) and (min-height: 600px) {
+  /* So spezifisch wie die Tablet-Regel für viele Karten: Der Build fasst deren Selektoren mit :is() zusammen. */
+  .play:has(.cricket .cricket__table) {
+    --pad-h: 38dvh;
+  }
+
+  .cricket__table tr > :first-child {
+    width: 5rem;
+  }
+
+  .attemptpad__hit {
+    font-size: 2.8rem;
+  }
+}
+
+@media (max-height: 700px) {
+  .training {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+
+  .cricket {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .attemptpad {
+    gap: 4px;
+  }
+}

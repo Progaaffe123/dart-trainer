@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { GameService } from '../app/gameService';
 import { createInMemoryStore } from '../app/inMemoryRepositories';
 import { MatchService } from '../app/matchService';
 import { PlayerService } from '../app/playerService';
@@ -14,6 +15,7 @@ function renderApp(props: { inMemoryFallback?: boolean }) {
   const clock = () => new Date('2026-12-21T10:00:00.000Z');
   const services = {
     matchService: new MatchService(store.matches, seededRng(1), clock, () => 'id'),
+    gameService: new GameService(store.games, seededRng(1), clock, () => 'id'),
     playerService: new PlayerService(store.players, clock, () => 'id'),
     settingsService: new SettingsService(store.settings),
   };
@@ -47,6 +49,25 @@ describe('App Navigation', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Einstellungen' }));
     expect(screen.getByRole('heading', { name: 'Einstellungen' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '← Zurück' }));
+    expect(await screen.findByRole('heading', { name: 'Andys Darts' })).toBeInTheDocument();
+  });
+
+  it('Training: Spieler anlegen und starten führt zum Spielbildschirm', async () => {
+    renderApp({});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Training' }));
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen' }));
+    await user.click(await screen.findByRole('button', { name: 'Training starten' }));
+    expect(await screen.findByLabelText('Ziel')).toHaveTextContent('1');
+  });
+
+  it('Cricket: öffnen und zurück', async () => {
+    renderApp({});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Cricket' }));
+    expect(screen.getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '← Zurück' }));
     expect(await screen.findByRole('heading', { name: 'Andys Darts' })).toBeInTheDocument();
   });

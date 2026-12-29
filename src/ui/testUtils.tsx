@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MatchService } from '../app/matchService';
+import { GameService } from '../app/gameService';
 import { createInMemoryStore, type InMemoryStore } from '../app/inMemoryRepositories';
 import { PlayerService } from '../app/playerService';
 import { SettingsService } from '../app/settingsService';
@@ -13,13 +14,15 @@ export function renderWithServices(ui: ReactElement, store: InMemoryStore = crea
   const idGen = () => `id-${String((n += 1))}`;
   const clock = () => new Date('2026-12-21T10:00:00.000Z');
   const matchService = new MatchService(store.matches, seededRng(1), clock, idGen);
+  const gameService = new GameService(store.games, seededRng(1), clock, idGen);
   const playerService = new PlayerService(store.players, clock, idGen);
   const settingsService = new SettingsService(store.settings);
   return {
     store,
     matchService,
+    gameService,
     playerService,
     settingsService,
-    ...render(<ServicesProvider services={{ matchService, playerService, settingsService }}>{ui}</ServicesProvider>),
+    ...render(<ServicesProvider services={{ matchService, gameService, playerService, settingsService }}>{ui}</ServicesProvider>),
   };
 }

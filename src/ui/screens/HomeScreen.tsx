@@ -1,36 +1,66 @@
 import { useEffect, useState } from 'react';
 import { describeAppError } from '../../app/appError';
+import { gameTitle } from '../../app/gameView';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { useServices } from '../services';
 
 interface HomeScreenProps {
   onNewGame: () => void;
+  onTraining: () => void;
+  onCricket: () => void;
   onPlayers: () => void;
   onSettings: () => void;
   onResume: (matchId: string) => void;
+  onResumeGame: (gameId: string) => void;
 }
 
-export function HomeScreen({ onNewGame, onPlayers, onSettings, onResume }: HomeScreenProps) {
-  const { matchService } = useServices();
+/** Unfertiges Trainingsspiel oder Cricket. */
+interface UnfinishedGame {
+  id: string;
+  title: string;
+}
+
+export function HomeScreen({
+  onNewGame,
+  onTraining,
+  onCricket,
+  onPlayers,
+  onSettings,
+  onResume,
+  onResumeGame,
+}: HomeScreenProps) {
+  const { matchService, gameService } = useServices();
   const [unfinishedId, setUnfinishedId] = useState<string | null>(null);
+  const [unfinishedGame, setUnfinishedGame] = useState<UnfinishedGame | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [skippedCount, setSkippedCount] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void matchService.resume().then((result) => {
+    void Promise.all([matchService.resume(), gameService.resume()]).then(([match, game]) => {
       if (!active) return;
-      if (result.ok) {
-        setUnfinishedId(result.value.match?.id ?? null);
-        setSkippedCount(result.value.skipped.length);
+      const problems = new Set<string>();
+      let skipped = 0;
+      if (match.ok) {
+        setUnfinishedId(match.value.match?.id ?? null);
+        skipped += match.value.skipped.length;
       } else {
-        setError(describeAppError(result.error));
+        problems.add(describeAppError(match.error));
       }
+      if (game.ok) {
+        const found = game.value.game;
+        setUnfinishedGame(found === null ? null : { id: found.id, title: gameTitle(found.game.config.type) });
+        skipped += game.value.skipped.length;
+      } else {
+        problems.add(describeAppError(game.error));
+      }
+      setSkippedCount(skipped);
+      setError(problems.size === 0 ? null : [...problems].join(' '));
     });
     return () => {
       active = false;
     };
-  }, [matchService]);
+  }, [matchService, gameService]);
 
   return (
     <main className="screen">
@@ -62,8 +92,25 @@ export function HomeScreen({ onNewGame, onPlayers, onSettings, onResume }: HomeS
             Fortsetzen
           </button>
         )}
+        {unfinishedGame !== null && (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => {
+              onResumeGame(unfinishedGame.id);
+            }}
+          >
+            {unfinishedGame.title} fortsetzen
+          </button>
+        )}
         <button type="button" className="btn btn--primary" onClick={onNewGame}>
           Neues Spiel
+        </button>
+        <button type="button" className="btn btn--primary" onClick={onTraining}>
+          Training
+        </button>
+        <button type="button" className="btn btn--primary" onClick={onCricket}>
+          Cricket
         </button>
         <button type="button" className="btn" onClick={onPlayers}>
           Spieler

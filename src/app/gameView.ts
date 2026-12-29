@@ -46,6 +46,8 @@ export interface CricketView {
   /** Je Zahl die Treffer (0 bis 3) aller Spieler; `dead`: alle haben sie zu. */
   rows: { label: string; marks: number[]; dead: boolean }[];
   currentPlayer: number;
+  /** Die laufende Aufnahme; bis zum ersten Dart die des vorigen Spielers, damit man sie noch sieht. */
+  shownVisit: { name: string; darts: string[] };
   isBotTurn: boolean;
   over: boolean;
   winnerName: string | null;
@@ -146,8 +148,16 @@ function scoringDetails(state: ScoringState, config: ScoringConfig): TrainingDet
   };
 }
 
+/** Index des Spielers, dessen Aufnahme gezeigt wird. */
+function shownPlayer({ players, currentPlayer, currentVisit }: CricketState): number {
+  const previous = (currentPlayer + players.length - 1) % players.length;
+  const nothingYet = currentVisit.length === 0 && (players[previous]?.dartsThrown ?? 0) > 0;
+  return nothingYet ? previous : currentPlayer;
+}
+
 function cricketView(stored: StoredGame, state: CricketState, players: readonly Player[]): CricketView {
   const names = stored.participants.map((p) => participantName(p, players));
+  const shown = shownPlayer(state);
   return {
     type: 'cricket',
     players: state.players.map((p, i) => ({
@@ -165,6 +175,7 @@ function cricketView(stored: StoredGame, state: CricketState, players: readonly 
       dead: state.players.every((p) => isClosed(p, n)),
     })),
     currentPlayer: state.currentPlayer,
+    shownVisit: { name: names[shown] ?? '', darts: (state.players[shown]?.lastVisit ?? []).map(visitLabel) },
     isBotTurn: !state.over && stored.participants[state.currentPlayer]?.kind === 'bot',
     over: state.over,
     winnerName: state.winner === null ? null : (names[state.winner] ?? null),

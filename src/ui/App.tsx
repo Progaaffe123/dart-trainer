@@ -1,17 +1,23 @@
 import { useState } from 'react';
 import { ErrorBanner } from './components/ErrorBanner';
+import { CricketSetupScreen } from './screens/CricketSetupScreen';
+import { GamePlayScreen } from './screens/GamePlayScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
+import { TrainingScreen } from './screens/TrainingScreen';
 
 type Screen =
   | { name: 'home' }
   | { name: 'players' }
   | { name: 'settings' }
   | { name: 'setup' }
-  | { name: 'play'; matchId: string };
+  | { name: 'play'; matchId: string }
+  | { name: 'training' }
+  | { name: 'cricket' }
+  | { name: 'playGame'; gameId: string };
 
 export const STORAGE_FALLBACK_MESSAGE =
   'Speicher nicht verfügbar – Spiele werden nur bis zum Schließen der App behalten.';
@@ -40,6 +46,16 @@ function Screens() {
     setScreen({ name: 'setup' });
   };
 
+  const goTraining = () => {
+    setScreen({ name: 'training' });
+  };
+  const goCricket = () => {
+    setScreen({ name: 'cricket' });
+  };
+  const playGame = (gameId: string) => {
+    setScreen({ name: 'playGame', gameId });
+  };
+
   switch (screen.name) {
     case 'home':
       return (
@@ -47,6 +63,9 @@ function Screens() {
           onNewGame={() => {
             setScreen({ name: 'setup' });
           }}
+          onTraining={goTraining}
+          onCricket={goCricket}
+          onResumeGame={playGame}
           onPlayers={() => {
             setScreen({ name: 'players' });
           }}
@@ -73,5 +92,22 @@ function Screens() {
       );
     case 'play':
       return <PlayScreen matchId={screen.matchId} onNewGame={goSetup} onHome={goHome} />;
+    case 'training':
+      return <TrainingScreen onBack={goHome} onStarted={playGame} />;
+    case 'cricket':
+      return <CricketSetupScreen onBack={goHome} onStarted={playGame} />;
+    case 'playGame':
+      return (
+        <GamePlayScreen
+          key={screen.gameId}
+          gameId={screen.gameId}
+          onAgain={playGame}
+          onNew={(type) => {
+            if (type === 'cricket') goCricket();
+            else goTraining();
+          }}
+          onHome={goHome}
+        />
+      );
   }
 }

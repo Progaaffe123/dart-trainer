@@ -105,8 +105,8 @@ export function ParticipantPicker({ entries, onChange, minimum, onError }: Parti
       ))}
     </ul>
     {entries.length < minimum && (
-    <p className="hint">{minimum === 1 ? 'Mindestens ein Teilnehmer' : 'Mindestens zwei Teilnehmer'}</p>
-  )}
+        <p className="hint">{minimum === 1 ? 'Mindestens ein Teilnehmer' : 'Mindestens zwei Teilnehmer'}</p>
+      )}
     {entries.length > 0 && !hasHuman(entries) && <p className="hint">Mindestens ein menschlicher Spieler</p>}
     {full && <p className="hint">Maximal 4 Teilnehmer</p>}
 

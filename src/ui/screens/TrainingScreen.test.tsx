@@ -1,0 +1,121 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { createInMemoryStore } from '../../app/inMemoryRepositories';
+import { MISS } from '../../core/dart';
+import { err } from '../../core/result';
+import { renderWithServices } from '../testUtils';
+import { TrainingScreen } from './TrainingScreen';
+
+const ANDY = { id: 'andy', name: 'Andy', createdAt: '2026-12-21T09:00:00.000Z' };
+const BEA = { id: 'bea', name: 'Bea', createdAt: '2026-12-21T10:00:00.000Z' };
+
+async function setup(players = [ANDY, BEA], store = createInMemoryStore()) {
+  for (const p of players) await store.players.save(p);
+  const onStarted = vi.fn();
+  const onBack = vi.fn();
+  const view = renderWithServices(<TrainingScreen onBack={onBack} onStarted={onStarted} />, store);
+  return { ...view, onStarted, onBack, user: userEvent.setup() };
+}
+
+const start = () => screen.getByRole('button', { name: 'Training starten' });
+
+describe('TrainingScreen', () => {
+  it('startet Around the Clock für den ersten Spieler mit einem Tipp', async () => {
+    const { user, onStarted, gameService } = await setup();
+    expect(await screen.findByRole('radio', { name: 'Andy' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Around the Clock' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Jedes Feld zählt' })).toBeChecked();
+    await user.click(start());
+    expect(onStarted).toHaveBeenCalledWith('id-1');
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toEqual({ type: 'aroundTheClock', field: 'any' });
+    expect(game.ok && game.value.participants).toEqual([{ kind: 'human', playerId: 'andy' }]);
+  });
+
+  it('startet das Punkte-Training mit gewähltem Ziel, Aufnahmen und Spieler', async () => {
+    const { user, onStarted, gameService } = await setup();
+    await user.click(await screen.findByRole('radio', { name: 'Bea' }));
+    await user.click(screen.getByRole('radio', { name: 'Punkte-Training' }));
+    expect(screen.getByRole('radio', { name: 'T20' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '10' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'T19' }));
+    await user.click(screen.getByRole('radio', { name: '5' }));
+    await user.click(start());
+    expect(onStarted).toHaveBeenCalledOnce();
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toEqual({ type: 'scoring', target: 19, visits: 5 });
+    expect(game.ok && game.value.participants).toEqual([{ kind: 'human', playerId: 'bea' }]);
+  });
+
+  it('zeigt den Rekord zu den gewählten Regeln', async () => {
+    const { user, gameService } = await setup();
+    expect(await screen.findByText('Noch kein Ergebnis mit diesen Regeln.')).toBeInTheDocument();
+    const config = { type: 'scoring', target: 20, visits: 5 } as const;
+    const started = await gameService.start(config, [{ kind: 'human', playerId: 'andy' }]);
+    if (!started.ok) throw new Error('Testaufbau');
+    await gameService.throwDart(started.value.id, { kind: 'hit', number: 20, multiplier: 3 });
+    for (let i = 0; i < 14; i += 1) await gameService.throwDart(started.value.id, MISS);
+    await user.click(screen.getByRole('radio', { name: 'Punkte-Training' }));
+    await user.click(screen.getByRole('radio', { name: '5' }));
+    expect(await screen.findByText('Dein Rekord: 60 Punkte')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Bea' }));
+    expect(await screen.findByText('Noch kein Ergebnis mit diesen Regeln.')).toBeInTheDocument();
+  });
+
+  it('sagt, wenn alte Ergebnisse nicht lesbar sind', async () => {
+    const store = createInMemoryStore();
+    store.games.listFinished = () => Promise.resolve({ ok: true, value: { games: [], skipped: [{ id: 'x', message: 'y' }] } });
+    await setup([ANDY], store);
+    expect(await screen.findByText(/1 gespeichertes Ergebnis konnte nicht gelesen werden/)).toBeInTheDocument();
+  });
+
+  it('meldet einen Fehler beim Laden des Rekords, Starten geht trotzdem', async () => {
+    const store = createInMemoryStore();
+    store.games.listFinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+    await setup([ANDY], store);
+    expect(await screen.findByText(/Der Rekord konnte nicht geladen werden: .*Lesefehler\./)).toBeInTheDocument();
+    expect(start()).toBeEnabled();
+  });
+
+  it('ohne Spieler: erst anlegen, dann ist er ausgewählt', async () => {
+    const { user } = await setup([]);
+    expect(start()).toBeDisabled();
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'Carl');
+    await user.click(screen.getByRole('button', { name: 'Anlegen' }));
+    expect(await screen.findByRole('radio', { name: 'Carl' })).toBeChecked();
+    expect(start()).toBeEnabled();
+  });
+
+  it('meldet einen ungültigen Namen', async () => {
+    const { user } = await setup([ANDY]);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.type(screen.getByLabelText('Neuer Spieler'), 'andy');
+    await user.click(screen.getByRole('button', { name: 'Anlegen' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Einen Spieler mit diesem Namen gibt es schon.');
+  });
+
+  it('meldet einen Speicherfehler beim Starten und bleibt auf dem Bildschirm', async () => {
+    const store = createInMemoryStore();
+    store.games.save = () => Promise.resolve(err({ code: 'QUOTA_EXCEEDED', message: 'Speicher voll.' }));
+    const { user, onStarted } = await setup([ANDY], store);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(start());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Speicher voll.');
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(start()).toBeEnabled();
+  });
+
+  it('meldet, wenn die Spieler nicht geladen werden konnten', async () => {
+    const store = createInMemoryStore();
+    store.players.list = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+    await setup([], store);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lesefehler.');
+  });
+
+  it('Zurück', async () => {
+    const { user, onBack } = await setup();
+    await user.click(screen.getByRole('button', { name: '← Zurück' }));
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});

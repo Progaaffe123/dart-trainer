@@ -1,10 +1,12 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { GameService } from '../app/gameService';
 import type { MatchService } from '../app/matchService';
 import type { PlayerService } from '../app/playerService';
 import type { SettingsService } from '../app/settingsService';
 
 export interface Services {
   matchService: MatchService;
+  gameService: GameService;
   playerService: PlayerService;
   settingsService: SettingsService;
 }

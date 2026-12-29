@@ -103,6 +103,18 @@ describe('Cricket', () => {
     expect(v.rows[1]?.marks).toEqual([2, 0]);
   });
 
+  it('zeigt die laufende Aufnahme, bis zum ersten Dart die des vorigen Spielers', () => {
+    const shown = (darts: Dart[]) => {
+      const v = view({ type: 'cricket' }, darts, [ANDY, BOT]);
+      return v.type === 'cricket' ? v.shownVisit : null;
+    };
+    expect(shown([])).toEqual({ name: 'Andy', darts: [] });
+    expect(shown([hit(20)])).toEqual({ name: 'Andy', darts: ['S20'] });
+    expect(shown([hit(20), MISS, hit(19)])).toEqual({ name: 'Andy', darts: ['S20', '0', 'S19'] });
+    expect(shown([hit(20), MISS, hit(19), hit(18)])).toEqual({ name: 'Bot (Leicht)', darts: ['S18'] });
+    expect(shown([hit(20), MISS, hit(19), hit(18), MISS, MISS])).toEqual({ name: 'Bot (Leicht)', darts: ['S18', '0', '0'] });
+  });
+
   it('markiert Zahlen, die alle zu haben', () => {
     const v = view({ type: 'cricket' }, [hit(20, 3), MISS, MISS, hit(20, 3)], [ANDY, BOT]);
     expect(v.type === 'cricket' && v.rows.map((r) => r.dead)).toEqual([true, false, false, false, false, false, false]);

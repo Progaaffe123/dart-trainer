@@ -7,7 +7,15 @@ import { renderWithServices } from '../testUtils';
 import { HomeScreen } from './HomeScreen';
 
 function renderHome(store = createInMemoryStore()) {
-  const handlers = { onNewGame: vi.fn(), onPlayers: vi.fn(), onSettings: vi.fn(), onResume: vi.fn() };
+  const handlers = {
+    onNewGame: vi.fn(),
+    onTraining: vi.fn(),
+    onCricket: vi.fn(),
+    onPlayers: vi.fn(),
+    onSettings: vi.fn(),
+    onResume: vi.fn(),
+    onResumeGame: vi.fn(),
+  };
   const view = renderWithServices(<HomeScreen {...handlers} />, store);
   return { ...view, ...handlers, user: userEvent.setup() };
 }
@@ -89,5 +97,43 @@ describe('HomeScreen', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fortsetzen' }));
     expect(onResume).toHaveBeenCalledWith(started.ok ? started.value.id : '');
+  });
+
+  it('öffnet Training und Cricket', async () => {
+    const { user, onTraining, onCricket } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Training' }));
+    expect(onTraining).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Cricket' }));
+    expect(onCricket).toHaveBeenCalledOnce();
+  });
+
+  it('bietet ein unfertiges Trainingsspiel mit seinem Namen zum Fortsetzen an', async () => {
+    const store = createInMemoryStore();
+    const first = renderWithServices(<div />, store);
+    const started = await first.gameService.start({ type: 'aroundTheClock', field: 'any' }, [
+      { kind: 'human', playerId: 'andy' },
+    ]);
+    first.unmount();
+    const { user, onResumeGame } = renderHome(store);
+    await user.click(await screen.findByRole('button', { name: 'Around the Clock fortsetzen' }));
+    expect(onResumeGame).toHaveBeenCalledWith(started.ok ? started.value.id : '');
+    expect(screen.queryByRole('button', { name: 'Fortsetzen' })).not.toBeInTheDocument();
+  });
+
+  it('zählt nicht lesbare Trainingsspiele im Hinweis mit und meldet Speicherfehler einmal', async () => {
+    const store = createInMemoryStore();
+    const skipped = [{ id: 'x', message: 'kaputt' }];
+    store.games.findUnfinished = () => Promise.resolve(ok({ game: null, skipped }));
+    store.matches.findUnfinished = () => Promise.resolve(ok({ match: null, skipped }));
+    renderHome(store);
+    expect(await screen.findByText('2 gespeicherte Spiele konnten nicht geladen werden.')).toBeInTheDocument();
+  });
+
+  it('meldet, wenn Trainingsspiele nicht geladen werden konnten', async () => {
+    const store = createInMemoryStore();
+    store.games.findUnfinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+    store.matches.findUnfinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+    renderHome(store);
+    expect((await screen.findByRole('alert')).textContent.match(/Lesefehler/g)).toHaveLength(1);
   });
 });
