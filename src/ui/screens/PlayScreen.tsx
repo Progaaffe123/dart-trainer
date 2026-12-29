@@ -51,6 +51,7 @@ function describeLost(lost: number): string {
 const DISCARD_REASONS: Readonly<Record<DiscardReason, string>> = {
   botTurn: 'Der Bot ist am Zug.',
   visitEnded: 'Die Aufnahme war mit Bust oder Checkout beendet.',
+  gameEnded: 'Das Spiel war damit beendet.',
 };
 
 function describeDiscarded({ dropped, undone }: Discarded, reason: DiscardReason): string {

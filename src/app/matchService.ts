@@ -1,4 +1,4 @@
-import { botDart, validateBotSkill } from '../core/bot';
+import { botDart } from '../core/bot';
 import type { Dart } from '../core/dart';
 import { err, ok, type Result } from '../core/result';
 import type { Rng } from '../core/rng';
@@ -12,6 +12,7 @@ import {
   type X01Match,
 } from '../core/x01/match';
 import type { AppError } from './appError';
+import { describeParticipantProblem, originsAfterUndo } from './participants';
 import {
   MATCH_SCHEMA_VERSION,
   type EventOrigin,
@@ -20,6 +21,7 @@ import {
   type SkippedRecord,
   type StoredMatch,
 } from './ports';
+import { SerialExecutor } from './serialExecutor';
 
 export type { AppError } from './appError';
 export { describeAppError } from './appError';
@@ -50,15 +52,7 @@ function validateParticipants(participants: readonly Participant[]): string | nu
   if (participants.length < MIN_PARTICIPANTS || participants.length > MAX_PARTICIPANTS) {
     return 'Es sind 1 bis 4 Teilnehmer erlaubt.';
   }
-  for (const p of participants) {
-    if (p.kind === 'human' && p.playerId.trim() === '') {
-      return 'Ein menschlicher Spieler hat keine Kennung.';
-    }
-    if (p.kind === 'bot' && !validateBotSkill(p.skill).ok) {
-      return 'Die Stärke des Bots ist ungültig (Average 20 bis 110).';
-    }
-  }
-  return null;
+  return describeParticipantProblem(participants);
 }
 
 /**
@@ -66,7 +60,7 @@ function validateParticipants(participants: readonly Participant[]): string | nu
  * Operationen laufen pro Instanz nacheinander, damit schnelle Eingaben nicht kollidieren.
  */
 export class MatchService {
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly serial = new SerialExecutor();
 
   constructor(
     private readonly matches: MatchRepository,
@@ -76,7 +70,7 @@ export class MatchService {
   ) {}
 
   start(config: X01Config, participants: Participant[]): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const problem = validateParticipants(participants);
       if (problem !== null) return invalidSetup(problem);
       const match = newMatch(config, participants.length);
@@ -116,7 +110,7 @@ export class MatchService {
 
   /** Wirft genau einen Dart für den Bot am Zug und speichert ihn. */
   playBotDart(id: string): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
@@ -132,15 +126,12 @@ export class MatchService {
 
   /** Nimmt die letzte menschliche Eingabe samt nachfolgender Bot-Darts zurück. */
   undo(id: string): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
-      if (!stored.eventOrigins.includes('human')) return ok(stored);
-
-      const origins = [...stored.eventOrigins];
-      while (origins[origins.length - 1] === 'bot') origins.pop();
-      origins.pop();
+      const origins = originsAfterUndo(stored.eventOrigins);
+      if (origins === null) return ok(stored);
       const match: X01Match = {
         ...stored.match,
         events: stored.match.events.slice(0, origins.length),
@@ -154,7 +145,7 @@ export class MatchService {
    * angeboten, seine Darts bleiben gespeichert. Erneutes Abbrechen ändert nichts.
    */
   abort(id: string): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const loaded = await this.loadRaw(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
@@ -167,14 +158,14 @@ export class MatchService {
 
   /** Das zuletzt gespielte unfertige Spiel (oder `null`) und die Datensätze, die nicht geladen werden konnten. */
   resume(): AppResult<{ match: StoredMatch | null; skipped: SkippedRecord[] }> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const r = await this.matches.findUnfinished();
       return r.ok ? r : err({ code: 'STORAGE', error: r.error });
     });
   }
 
   private humanEvent(id: string, event: X01Event): AppResult<StoredMatch> {
-    return this.enqueue(async () => {
+    return this.serial.run(async () => {
       const loaded = await this.loadRunning(id);
       if (!loaded.ok) return loaded;
       const stored = loaded.value;
@@ -203,7 +194,7 @@ export class MatchService {
 
   /** Lädt ein Spiel (in der Warteschlange, also nach allen laufenden Änderungen). */
   load(id: string): AppResult<StoredMatch> {
-    return this.enqueue(() => this.loadRaw(id));
+    return this.serial.run(() => this.loadRaw(id));
   }
 
   private async loadRaw(id: string): AppResult<StoredMatch> {
@@ -220,11 +211,5 @@ export class MatchService {
   private async persist(next: StoredMatch): AppResult<StoredMatch> {
     const saved = await this.matches.save(next);
     return saved.ok ? ok(next) : err({ code: 'STORAGE', error: saved.error });
-  }
-
-  private enqueue<T>(op: () => AppResult<T>): AppResult<T> {
-    const run = this.tail.then(op);
-    this.tail = run.catch(() => undefined);
-    return run;
   }
 }
