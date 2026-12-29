@@ -334,7 +334,9 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     <main className="play">
       <section className="play__board">
         {banner}
-        <div className="play__head">
+        <Scoreboard view={view} />
+        {/* Unten statt oben: Oben legt iOS seinen Weichzeichner der Statusleiste über den Inhalt. */}
+        <div className="play__bar">
           <button
             type="button"
             className="key play__abort"
@@ -347,17 +349,17 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
           >
             Abbrechen
           </button>
-          <p className="hint play__config">{view.configSummary}</p>
+          <div className="play__status">
+            {view.isBotTurn && !botStalled ? (
+              <p className="play__info play__info--bot">{botName} wirft …</p>
+            ) : holding ? (
+              <p className="play__info play__info--bot">{botName} hat ausgecheckt!</p>
+            ) : (
+              <p className="hint play__config">{view.configSummary}</p>
+            )}
+          </div>
           {summeSwitch}
         </div>
-        <div className="play__status">
-          <p className="play__info">
-            {view.checkout === null ? 'Kein Checkout' : `Vorschlag: ${view.checkout.join(' ')}`}
-          </p>
-          {view.isBotTurn && !botStalled && <p className="play__info play__info--bot">{botName} wirft …</p>}
-          {holding && <p className="play__info play__info--bot">{botName} hat ausgecheckt!</p>}
-        </div>
-        <Scoreboard view={view} />
       </section>
       <section className="play__pad" aria-label="Eingabe">
         {totalMode ? (

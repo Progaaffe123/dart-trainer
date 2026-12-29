@@ -21,6 +21,8 @@ interface PlayerCardProps {
   player: ParticipantView;
   active: boolean;
   showSets: boolean;
+  /** Checkout-Vorschlag, nur beim Spieler am Zug; `null` = keiner (die Zeile bleibt leer, aber reserviert). */
+  checkout: string[] | null;
 }
 
 /**
@@ -39,7 +41,7 @@ function Remaining({ name, value }: { name: string; value: number }) {
   );
 }
 
-function PlayerCard({ player: p, active, showSets }: PlayerCardProps) {
+function PlayerCard({ player: p, active, showSets, checkout }: PlayerCardProps) {
   return (
     <li className={active ? 'card card--active' : 'card'} aria-current={active ? 'true' : undefined}>
       <div className="card__who">
@@ -56,6 +58,9 @@ function PlayerCard({ player: p, active, showSets }: PlayerCardProps) {
         </div>
         <span className={p.visitBust ? 'card__sum card__sum--bust' : 'card__sum'} aria-label={`${p.name} Summe`}>
           {p.visitBust ? 'Bust' : (p.visitSum ?? '')}
+        </span>
+        <span className="card__checkout" aria-label={`${p.name} Vorschlag`}>
+          {checkout?.join(' ') ?? ''}
         </span>
       </div>
       <div className="card__stats">
@@ -78,6 +83,7 @@ export function Scoreboard({ view }: ScoreboardProps) {
           player={p}
           active={i === view.currentPlayer && view.winnerIndex === null}
           showSets={view.showSets}
+          checkout={i === view.currentPlayer ? view.checkout : null}
         />
       ))}
     </ul>

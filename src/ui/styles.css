@@ -322,6 +322,7 @@ body:has(.play) {
   --card-dart: 1.15rem;
   --card-stat: 0.8125rem;
   --card-field: 2.6rem;
+  --card-checkout: 1.25rem;
   --card-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.15fr);
   flex: 1 1 0;
   height: 100vh;
@@ -331,7 +332,8 @@ body:has(.play) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+  /* Oben nur ein schmaler Rand unter der Statusleiste: Den Streifen darunter verwischt iOS selbst. */
+  padding: max(10px, calc(env(safe-area-inset-top) + 8px)) max(10px, env(safe-area-inset-right))
     max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 
@@ -357,7 +359,7 @@ body:has(.play) {
   min-height: 0;
 }
 
-.play__head {
+.play__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -425,10 +427,8 @@ body:has(.play) {
 }
 
 .play__status {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .play__info {
@@ -529,6 +529,18 @@ body:has(.play) {
   font-size: var(--card-dart);
   font-weight: 700;
   text-align: center;
+}
+
+/* Checkout-Vorschlag: groß und grün unter Darts und Summe; die Zeile ist immer reserviert. */
+.card__checkout {
+  min-height: 1.15em;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: var(--card-checkout);
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .card__sum--bust {
@@ -722,6 +734,7 @@ body:has(.play) {
   --card-rest: 1.7rem;
   --card-name: 0.8rem;
   --card-dart: 0.95rem;
+  --card-checkout: 1.05rem;
   --card-field: 2rem;
 }
 
@@ -735,7 +748,14 @@ body:has(.play) {
     --card-rest: 1.7rem;
     --card-name: 0.8rem;
     --card-dart: 0.95rem;
+    --card-checkout: 1.05rem;
     --card-field: 1.7rem;
+  }
+
+  /* Drei oder vier Spieler auf kleinem Handy: der grüne Vorschlag braucht eine eigene Zeile. */
+  .play:has(.card:nth-child(3)) {
+    --card-checkout: 0.95rem;
+    --card-field: 1.6rem;
   }
 
   .play__board,
@@ -810,8 +830,13 @@ body:has(.play) {
 
   .play:has(.card:nth-child(3)) .card__visit {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 0 4px;
+  }
+
+  .play:has(.card:nth-child(3)) .card__checkout {
+    flex: 1 0 100%;
   }
 
   .play:has(.card:nth-child(3)) .card__darts {
@@ -844,6 +869,7 @@ body:has(.play) {
     --card-rest: 4.2rem;
     --card-name: 1.5rem;
     --card-dart: 2.3rem;
+    --card-checkout: 2.2rem;
     --card-stat: 1.25rem;
     --card-field: 5.5rem;
     --card-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1.05fr);
@@ -853,8 +879,9 @@ body:has(.play) {
     --card-rest: 3rem;
     --card-name: 1.15rem;
     --card-dart: 1.7rem;
+    --card-checkout: 1.6rem;
     --card-stat: 0.95rem;
-    --card-field: 3.2rem;
+    --card-field: 2.8rem;
   }
 
   .key {
@@ -930,6 +957,7 @@ body:has(.play) {
     --card-rest: 3rem;
     --card-name: 1.15rem;
     --card-dart: 1.7rem;
+    --card-checkout: 1.6rem;
     --card-stat: 0.95rem;
     --card-field: 4.2rem;
   }

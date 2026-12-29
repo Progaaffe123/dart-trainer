@@ -92,11 +92,20 @@ const darts = (name = 'Andy') =>
   Array.from(screen.getByLabelText(`${name} Darts`).children, (c) => c.textContent);
 const sum = (name = 'Andy') => screen.getByLabelText(`${name} Summe`);
 const card = (name = 'Andy') => remaining(name).closest('li');
+/** Der grüne Checkout-Vorschlag auf der Karte, unter Darts und Summe. */
+const suggestion = (name = 'Andy') => screen.getByLabelText(`${name} Vorschlag`);
 
 afterEach(() => {
   vi.useRealTimers();
   Reflect.deleteProperty(globalThis, 'jest');
 });
+
+const throwT20s = async (user: ReturnType<typeof userEvent.setup>, count: number) => {
+  for (let i = 0; i < count; i++) {
+    await user.click(key('Triple'));
+    await user.click(key('20'));
+  }
+};
 
 describe('PlayScreen Dart-Eingabe', () => {
   it('zeigt Spielstand, Konfiguration und Checkout-Vorschlag', async () => {
@@ -174,21 +183,37 @@ describe('PlayScreen Dart-Eingabe', () => {
       await user.click(key('20'));
     }
     expect(remaining()).toHaveTextContent('121');
-    expect(screen.getByText(/Vorschlag:/)).toHaveTextContent(/T20/);
+    expect(suggestion()).toHaveTextContent(/^T20 T15 D8$/);
+    // Nur noch auf der Karte, nicht mehr als eigene Zeile oben.
+    expect(screen.queryByText(/Vorschlag:/)).not.toBeInTheDocument();
+    expect(card()).toContainElement(suggestion());
   });
 
-  const throwT20s = async (user: ReturnType<typeof userEvent.setup>, count: number) => {
-    for (let i = 0; i < count; i++) {
-      await user.click(key('Triple'));
-      await user.click(key('20'));
-    }
-  };
+  it('ohne möglichen Checkout bleibt die Zeile leer (kein „Kein Checkout“), aber reserviert', async () => {
+    const { user } = await setup({ second: true });
+    expect(suggestion()).toHaveTextContent(/^$/);
+    expect(suggestion('Ben')).toHaveTextContent(/^$/);
+    expect(screen.queryByText(/Kein Checkout/)).not.toBeInTheDocument();
+    await user.click(key('20'));
+    expect(suggestion()).toBeInTheDocument();
+  });
+
+  it('der Vorschlag steht nur auf der Karte des Spielers am Zug', async () => {
+    const { user } = await setup({ second: true, config: { ...CONFIG, startScore: 301 } });
+    await throwT20s(user, 3);
+    // Ben ist am Zug und steht auf 301: kein Checkout; Andys Karte zeigt nichts mehr.
+    expect(suggestion()).toHaveTextContent(/^$/);
+    expect(suggestion('Ben')).toHaveTextContent(/^$/);
+    await throwT20s(user, 3);
+    expect(suggestion()).toHaveTextContent(/^T20 T15 D8$/);
+    expect(suggestion('Ben')).toHaveTextContent(/^$/);
+  });
 
   it('mit Lieblingsdoppel D16 zielt der Vorschlag auf das nächstgelegene Doppel', async () => {
     const { user } = await setup({ preferredDouble: 16 });
     await throwT20s(user, 6);
     expect(remaining()).toHaveTextContent('141');
-    expect(await screen.findByText('Vorschlag: T20 T17 D15')).toBeInTheDocument();
+    expect(suggestion()).toHaveTextContent(/^T20 T17 D15$/);
   });
 
   it('Einstellungen nicht ladbar: Meldung, Vorschläge ohne Lieblingsdoppel, das Spiel geht weiter', async () => {
@@ -198,7 +223,7 @@ describe('PlayScreen Dart-Eingabe', () => {
     );
     await throwT20s(user, 6);
     expect(remaining()).toHaveTextContent('141');
-    expect(screen.getByText('Vorschlag: T20 T19 D12')).toBeInTheDocument();
+    expect(suggestion()).toHaveTextContent(/^T20 T19 D12$/);
   });
 });
 

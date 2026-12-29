@@ -53,17 +53,17 @@ async function expectFits(page: Page, height: number, insets: Insets): Promise<v
       const r = b.getBoundingClientRect();
       return { label: b.textContent, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
     });
-    const first = document.querySelector('.play__head')?.getBoundingClientRect().top ?? 0;
+    const first = document.querySelector('.scoreboard')?.getBoundingClientRect().top ?? 0;
     /* Höhe, um die ein Bereich intern scrollen müsste (dann wäre etwas verdeckt). */
     const hidden = [...document.querySelectorAll('.play__board, .play__pad, .countprompt, .card')].map(
       (e) => e.scrollHeight - e.clientHeight,
     );
-    const cutNames = [...document.querySelectorAll('.card__name, .card__dart, .card__stats > span')]
+    const cutNames = [...document.querySelectorAll('.card__name, .card__dart, .card__checkout, .card__stats > span')]
       .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
       .map((e) => e.textContent);
     /* Werte, Rest, Name und Dart-Felder einer Karte dürfen sich nicht überlappen. */
     const overlapping = [...document.querySelectorAll('.card')].filter((card) => {
-      const boxes = [...card.querySelectorAll('.card__who > span, .card__darts, .card__sum, .card__stats > span')].map(
+      const boxes = [...card.querySelectorAll('.card__who > span, .card__darts, .card__sum, .card__checkout, .card__stats > span')].map(
         (e) => e.getBoundingClientRect(),
       );
       return boxes.some((x, i) =>
