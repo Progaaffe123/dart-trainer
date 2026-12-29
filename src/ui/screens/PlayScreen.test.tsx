@@ -12,6 +12,7 @@ import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
 import type { X01Config } from '../../core/x01/match';
 import { ServicesProvider } from '../services';
+import { COUNTDOWN_MS } from '../countdown';
 import { BOT_DELAY_MS, CHECKOUT_HOLD_MS, PlayScreen } from './PlayScreen';
 
 const CONFIG: X01Config = {
@@ -1125,5 +1126,59 @@ describe('PlayScreen Spiel abbrechen', () => {
     await user.click(within(dialog()).getByRole('button', { name: 'Weiterspielen' }));
     await advance(BOT_DELAY_MS);
     expect(spy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('PlayScreen Rest zählt herunter', () => {
+  /** Die sichtbaren Ziffern; Screenreader und Tests lesen den echten Wert über „… Rest“. */
+  const visible = (name = 'Andy') => remaining(name).parentElement?.querySelector('[aria-hidden="true"]');
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('zeigt sofort den echten Rest zum Vorlesen, die Ziffern zählen sichtbar herunter', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+    const { user } = await setup();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    await user.click(key('Triple'));
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent(/^441$/);
+    expect(visible()).toHaveTextContent(/^501$/);
+    // Gespeichert wurde nach dem Klick: React startet die Animation im nächsten Effekt-Durchlauf.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(COUNTDOWN_MS / 4);
+    });
+    const between = Number(visible()?.textContent);
+    expect(between).toBeLessThan(501);
+    expect(between).toBeGreaterThan(441);
+    act(() => {
+      vi.advanceTimersByTime(COUNTDOWN_MS);
+    });
+    expect(visible()).toHaveTextContent(/^441$/);
+  });
+
+  it('Rückgängig springt sofort zurück', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+    const { user } = await setup();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    await user.click(key('20'));
+    act(() => {
+      vi.advanceTimersByTime(COUNTDOWN_MS * 2);
+    });
+    await user.click(key('Rückgängig'));
+    expect(remaining()).toHaveTextContent(/^501$/);
+    expect(visible()).toHaveTextContent(/^501$/);
+  });
+
+  it('ohne Animation (reduzierte Bewegung) stehen sichtbarer und echter Rest sofort gleich', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query }));
+    const { user } = await setup();
+    await user.click(key('20'));
+    expect(remaining()).toHaveTextContent(/^481$/);
+    expect(visible()).toHaveTextContent(/^481$/);
   });
 });

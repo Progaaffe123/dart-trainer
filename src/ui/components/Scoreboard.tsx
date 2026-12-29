@@ -1,4 +1,5 @@
 import type { MatchView, ParticipantView } from '../../app/matchView';
+import { useCountdown } from '../useCountdown';
 
 interface ScoreboardProps {
   view: MatchView;
@@ -22,13 +23,27 @@ interface PlayerCardProps {
   showSets: boolean;
 }
 
+/**
+ * Rest mit Herunterzählen: Die sichtbaren Ziffern zählen herunter und sind für Screenreader
+ * verborgen; der echte Wert steht sofort (nur unsichtbar) unter „… Rest“.
+ */
+function Remaining({ name, value }: { name: string; value: number }) {
+  const shown = useCountdown(value);
+  return (
+    <span className="card__remaining">
+      <span className="sr-only" aria-label={`${name} Rest`}>
+        {value}
+      </span>
+      <span aria-hidden="true">{shown}</span>
+    </span>
+  );
+}
+
 function PlayerCard({ player: p, active, showSets }: PlayerCardProps) {
   return (
     <li className={active ? 'card card--active' : 'card'} aria-current={active ? 'true' : undefined}>
       <div className="card__who">
-        <span className="card__remaining" aria-label={`${p.name} Rest`}>
-          {p.remaining}
-        </span>
+        <Remaining name={p.name} value={p.remaining} />
         <span className={p.isBot ? 'card__name card__name--bot' : 'card__name'}>{p.name}</span>
       </div>
       <div className="card__visit">
