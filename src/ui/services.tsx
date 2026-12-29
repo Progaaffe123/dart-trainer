@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { BackupService } from '../app/backupService';
 import type { GameService } from '../app/gameService';
 import type { MatchService } from '../app/matchService';
 import type { PlayerService } from '../app/playerService';
@@ -9,6 +10,7 @@ export interface Services {
   gameService: GameService;
   playerService: PlayerService;
   settingsService: SettingsService;
+  backupService: BackupService;
 }
 
 const ServicesContext = createContext<Services | null>(null);

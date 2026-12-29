@@ -98,3 +98,23 @@ export interface SettingsRepository {
   load(): Promise<Result<Settings | null, StorageError>>;
   save(s: Settings): Promise<Result<void, StorageError>>;
 }
+
+/** Alle gespeicherten Daten der App; eine neue Datenart bekommt hier ihren eigenen Abschnitt. */
+export interface DataSet {
+  players: Player[];
+  matches: StoredMatch[];
+  games: StoredGame[];
+  /** `null`, solange noch nichts gespeichert wurde. */
+  settings: Settings | null;
+}
+
+/** Zugriff auf alle Daten zugleich, zum Sichern und Einspielen. */
+export interface BackupRepository {
+  /** Alle lesbaren Daten; unlesbare Datensätze stehen in `skipped`. */
+  readAll(): Promise<Result<{ data: DataSet; skipped: SkippedRecord[] }, StorageError>>;
+  /**
+   * Gibt `plan` den aktuellen Stand und schreibt, was er zurückgibt, in einem Zug: alles oder
+   * nichts. Nicht genannte Datensätze (und `settings: null`) bleiben unverändert.
+   */
+  update(plan: (current: DataSet) => DataSet): Promise<Result<void, StorageError>>;
+}

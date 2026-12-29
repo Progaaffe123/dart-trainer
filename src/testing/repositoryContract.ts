@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
+  BackupRepository,
+  DataSet,
   GameRepository,
   MatchRepository,
   Player,
@@ -69,6 +71,7 @@ export interface RepositoryFixture {
   matches: MatchRepository;
   games: GameRepository;
   settings: SettingsRepository;
+  backup: BackupRepository;
 }
 
 /** Vertragstests, die jede Repository-Implementierung erfüllen muss. */
@@ -283,6 +286,53 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         const r = await fx.games.listFinished();
         expect(r.ok && r.value.games.map((g) => g.id)).toEqual(['f2', 'f1']);
         expect(r.ok && r.value.skipped).toEqual([]);
+      });
+    });
+
+    describe('backup', () => {
+      const andy: Player = { id: 'p1', name: 'Andy', createdAt: '2026-12-21T09:00:00.000Z' };
+      const empty: DataSet = { players: [], matches: [], games: [], settings: null };
+      const full: DataSet = {
+        players: [andy],
+        matches: [storedMatch('m1'), storedMatch('m2', { finishedAt: '2026-12-21T12:00:00.000Z' })],
+        games: [storedGame('g1', { abortedAt: '2026-12-29T12:00:00.000Z' })],
+        settings: { preferredDouble: 16 },
+      };
+
+      it('readAll liefert anfangs leere Daten', async () => {
+        expect(await fx.backup.readAll()).toEqual({ ok: true, value: { data: empty, skipped: [] } });
+      });
+
+      it('update schreibt alle Datenarten, readAll liefert auch beendete und abgebrochene Spiele', async () => {
+        expect(await fx.backup.update(() => full)).toEqual({ ok: true, value: undefined });
+        expect(await fx.backup.readAll()).toEqual({ ok: true, value: { data: full, skipped: [] } });
+        expect(await fx.players.list()).toEqual({ ok: true, value: [andy] });
+        expect(await fx.settings.load()).toEqual({ ok: true, value: { preferredDouble: 16 } });
+      });
+
+      it('update bekommt den aktuellen Stand und löscht nichts, was es nicht nennt', async () => {
+        await fx.backup.update(() => full);
+        const seen: DataSet[] = [];
+        await fx.backup.update((current) => {
+          seen.push(current);
+          return { ...empty, matches: [storedMatch('m3')] };
+        });
+        expect(seen).toEqual([full]);
+        const r = await fx.backup.readAll();
+        expect(r.ok && r.value.data).toEqual({ ...full, matches: [...full.matches, storedMatch('m3')] });
+      });
+
+      it('update schreibt gar nichts, wenn ein Datensatz ungültig ist', async () => {
+        const r = await fx.backup.update(() => ({ ...full, games: [storedGame('g1', { eventOrigins: [] })] }));
+        expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+        expect(await fx.backup.readAll()).toEqual({ ok: true, value: { data: empty, skipped: [] } });
+      });
+
+      it('readAll liefert Kopien', async () => {
+        await fx.backup.update(() => full);
+        const first = await fx.backup.readAll();
+        if (first.ok) first.value.data.matches.forEach((m) => (m.participants.length = 0));
+        expect(await fx.backup.readAll()).toEqual({ ok: true, value: { data: full, skipped: [] } });
       });
     });
   });

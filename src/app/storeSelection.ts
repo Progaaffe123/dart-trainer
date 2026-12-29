@@ -1,10 +1,11 @@
-import type { GameRepository, MatchRepository, PlayerRepository, SettingsRepository } from './ports';
+import type { BackupRepository, GameRepository, MatchRepository, PlayerRepository, SettingsRepository } from './ports';
 
 export interface Store {
   players: PlayerRepository;
   matches: MatchRepository;
   games: GameRepository;
   settings: SettingsRepository;
+  backup: BackupRepository;
 }
 
 export interface StoreSelection {

@@ -13,6 +13,7 @@ function renderHome(store = createInMemoryStore()) {
     onCricket: vi.fn(),
     onPlayers: vi.fn(),
     onSettings: vi.fn(),
+    onBackup: vi.fn(),
     onResume: vi.fn(),
     onResumeGame: vi.fn(),
   };

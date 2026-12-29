@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BackupService } from '../../app/backupService';
 import { GameService } from '../../app/gameService';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MatchService } from '../../app/matchService';
@@ -80,6 +81,7 @@ async function setup(
         gameService: new GameService(store.games, seededRng(1), clock, idGen),
         playerService,
         settingsService: new SettingsService(store.settings),
+        backupService: new BackupService(store.backup, clock),
       }}
     >
       <PlayScreen matchId={started.value.id} onNewGame={onNewGame} onHome={onHome} />
@@ -745,6 +747,7 @@ describe('PlayScreen Fehler', () => {
         gameService: new GameService(store.games, seededRng(1), clock, () => 'spiel'),
         playerService,
         settingsService: new SettingsService(store.settings),
+        backupService: new BackupService(store.backup, clock),
       }}
     >
         <PlayScreen matchId="fehlt" onNewGame={vi.fn()} onHome={vi.fn()} />
@@ -769,6 +772,7 @@ describe('PlayScreen Ladefehler und Ausnahmen', () => {
         gameService: new GameService(store.games, seededRng(1), clock, () => 'spiel'),
         playerService,
         settingsService: new SettingsService(store.settings),
+        backupService: new BackupService(store.backup, clock),
       }}
     >
         <PlayScreen matchId="fehlt" onNewGame={vi.fn()} onHome={onHome} />
@@ -1075,6 +1079,7 @@ describe('PlayScreen Spielstand aus der früheren Version', () => {
       gameService: new GameService(store.games, seededRng(1), clock, () => 'z'),
       playerService: new PlayerService(store.players, clock, () => 'y'),
       settingsService: new SettingsService(store.settings),
+      backupService: new BackupService(store.backup, clock),
     };
     render(
       <ServicesProvider services={services}>

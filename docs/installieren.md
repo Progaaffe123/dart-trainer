@@ -12,10 +12,18 @@ Nach dem ersten Öffnen mit Internet funktioniert die App komplett ohne Netz, au
 
 ## Wichtig: Icon nicht löschen
 
-**Lösche das Icon nicht vom Home-Bildschirm.** Damit werden alle Spiele und Spieler gelöscht, und sie lassen sich nicht wiederherstellen. Das gilt auch, wenn du es nur „neu installieren“ willst: Updates kommen von selbst.
+**Lösche das Icon nicht vom Home-Bildschirm.** Damit werden alle Spiele und Spieler gelöscht, und ohne eine Sicherung lassen sie sich nicht wiederherstellen. Das gilt auch, wenn du es nur „neu installieren“ willst: Updates kommen von selbst.
 
 Wird die App umbenannt, behält ein schon vorhandenes Icon eventuell den alten Namen. Das ist harmlos, lass es so.
 
 ## Deine Daten
 
-Alle Spiele und Spieler liegen nur auf diesem Gerät (im Speicher von Safari/der App). **Safari und die App auf dem Home-Bildschirm haben getrennte Daten:** Spiele und Spieler, die du im Safari-Tab angelegt hast, siehst du in der Home-Bildschirm-App nicht (und umgekehrt). Spiele deshalb nach der Installation nur noch über das Icon. Es gibt keinen Server und kein Konto. Wenn du das Icon vom Home-Bildschirm löschst (siehe oben) oder die Website-Daten in Safari entfernst, sind die Daten weg. Ein Backup (Export/Import) kommt in Phase 3.
+Alle Spiele und Spieler liegen nur auf diesem Gerät (im Speicher von Safari/der App). **Safari und die App auf dem Home-Bildschirm haben getrennte Daten:** Spiele und Spieler, die du im Safari-Tab angelegt hast, siehst du in der Home-Bildschirm-App nicht (und umgekehrt). Spiele deshalb nach der Installation nur noch über das Icon. Es gibt keinen Server und kein Konto. Wenn du das Icon vom Home-Bildschirm löschst (siehe oben) oder die Website-Daten in Safari entfernst, sind die Daten weg.
+
+## Sichern und wiederherstellen
+
+1. Tippe auf der Startseite auf **Sicherung** und dann auf **Sicherung erstellen**.
+2. Wähle **In Dateien sichern**, am besten in iCloud Drive. Dann liegt die Datei nicht nur auf diesem Gerät.
+3. Zum Zurückholen tippst du auf **Sicherung → Datei auswählen**, wählst die Datei und bestätigst mit **Einspielen**.
+
+Beim Einspielen wird nichts gelöscht: Neue Spiele kommen dazu, und bei Spielen, die es schon gibt, zählt der neuere Stand. So bringst du auch die Spiele von iPhone und iPad zusammen. Eine Sicherung entsteht nur, wenn du sie selbst erstellst.
