@@ -66,7 +66,7 @@ describe('SetupScreen', () => {
   });
 
   it.each([
-    ['Leicht', 35],
+    ['Leicht', 24],
     ['Schwer', 55],
     ['Profi', 80],
   ])('startet den Bot der Stufe %s mit Ziel-Average %i', async (label, targetAverage) => {
@@ -151,7 +151,7 @@ describe('SetupScreen', () => {
       setsToWinMatch: 1,
     });
     expect(stored.ok && stored.value.participants).toEqual([
-      { kind: 'bot', name: 'Bot (Leicht)', skill: { targetAverage: 35 } },
+      { kind: 'bot', name: 'Bot (Leicht)', skill: { targetAverage: 24 } },
       { kind: 'human', playerId: 'id-1' },
     ]);
   });

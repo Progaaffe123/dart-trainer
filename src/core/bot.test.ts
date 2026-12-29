@@ -54,16 +54,16 @@ describe('validateBotSkill', () => {
 });
 
 describe('Bot-Stufen', () => {
-  it('bietet Leicht (35), Schwer (55) und Profi (80) in dieser Reihenfolge', () => {
+  it('bietet Leicht (24), Schwer (55) und Profi (80) in dieser Reihenfolge', () => {
     expect(BOT_LEVELS).toEqual([
-      { level: 'leicht', label: 'Leicht', targetAverage: 35 },
+      { level: 'leicht', label: 'Leicht', targetAverage: 24 },
       { level: 'schwer', label: 'Schwer', targetAverage: 55 },
       { level: 'profi', label: 'Profi', targetAverage: 80 },
     ]);
   });
 
   it.each([
-    ['leicht', 35],
+    ['leicht', 24],
     ['schwer', 55],
     ['profi', 80],
   ] as const)('Stufe %s hat eine gültige Spielstärke mit Ziel-Average %i', (level, targetAverage) => {
@@ -211,7 +211,6 @@ describe('Streumodell', () => {
     labels.reduce((sum, label) => sum + (dist.get(label) ?? 0), 0);
 
   describe.each([
-    { level: 'leicht', min: 0.03, max: 0.07 },
     { level: 'schwer', min: 0.09, max: 0.15 },
     { level: 'profi', min: 0.22, max: 0.32 },
   ] as const)('Stufe $level auf T20', ({ level, min, max }) => {
@@ -240,8 +239,38 @@ describe('Streumodell', () => {
     });
   });
 
+  // Leicht ist ein Anfänger: kaum Triple, kaum Doppel, viel Streuung über die ganze Scheibe.
+  describe('Stufe leicht (Anfänger) auf T20', () => {
+    const dist = distribution(d(20, 3), botSkillForLevel('leicht').targetAverage, 101);
+    const aimed = share(dist, 'T20', 'S20', 'D20');
+    const near = share(dist, 'S1', 'S5', 'T1', 'T5', 'D1', 'D5');
+    const off = share(dist, 'MISS');
+
+    it('trifft das Triple höchstens in 3 % der Würfe', () => {
+      expect(share(dist, 'T20')).toBeGreaterThan(0);
+      expect(share(dist, 'T20')).toBeLessThanOrEqual(0.03);
+    });
+
+    it('trifft die angepeilte Zahl (jeder Ring) nur in 30 bis 40 %', () => {
+      expect(aimed).toBeGreaterThanOrEqual(0.3);
+      expect(aimed).toBeLessThanOrEqual(0.4);
+    });
+
+    it('landet oft zwei und mehr Felder daneben oder irgendwo auf der Scheibe', () => {
+      const elsewhere = 1 - aimed - near - off;
+      expect(elsewhere).toBeGreaterThanOrEqual(0.25);
+      const numbers = new Set([...dist.keys()].filter((label) => label !== 'MISS').map((label) => label.slice(1)));
+      expect(numbers.size).toBeGreaterThanOrEqual(15);
+    });
+
+    it('wirft 5 bis 10 % ganz neben die Scheibe', () => {
+      expect(off).toBeGreaterThanOrEqual(0.05);
+      expect(off).toBeLessThanOrEqual(0.1);
+    });
+  });
+
   describe.each([
-    { level: 'leicht', double: [0.08, 0.13], bull: [0.02, 0.05] },
+    { level: 'leicht', double: [0.045, 0.075], bull: [0.01, 0.03] },
     { level: 'schwer', double: [0.18, 0.26], bull: [0.06, 0.1] },
     { level: 'profi', double: [0.34, 0.42], bull: [0.12, 0.18] },
   ] as const)('Stufe $level auf Doppel und Bull', ({ level, double, bull }) => {
@@ -269,7 +298,7 @@ describe('Streumodell', () => {
     }
   });
 
-  it.each([20, 35])('Ø %i (Leicht und schwächer): selten ganz neben die Scheibe', (average) => {
+  it.each([35])('Ø %i (früheres Leicht): selten ganz neben die Scheibe', (average) => {
     for (const number of [20, 19, 3]) {
       const miss = share(distribution(d(number, 3), average, 102), 'MISS');
       expect(miss).toBeGreaterThan(0);
@@ -360,12 +389,22 @@ const portion = (numbers: readonly number[], ...wanted: number[]): number =>
   numbers.filter((n) => wanted.includes(n)).length / numbers.length;
 
 describe('Abwechslung beim Scoren', () => {
-  it.each(['leicht', 'schwer'] as const)('%s wirft über 300 Legs auch spürbar auf die 19 und 18', (level) => {
+  it.each([
+    ['leicht', 0.3],
+    ['schwer', 0.5],
+  ] as const)('%s wirft über 300 Legs auch spürbar auf die 19 und 18', (level, around20) => {
     const numbers = scoringNumbers(botSkillForLevel(level).targetAverage, 300, 31);
     expect(portion(numbers, 19, 3, 7)).toBeGreaterThanOrEqual(0.1);
     expect(portion(numbers, 19)).toBeGreaterThanOrEqual(0.05);
     expect(portion(numbers, 18, 4)).toBeGreaterThanOrEqual(0.04);
-    expect(portion(numbers, 20, 1, 5)).toBeGreaterThanOrEqual(0.5);
+    // Der Anfänger streut über die ganze Scheibe, landet also seltener rund um die 20.
+    expect(portion(numbers, 20, 1, 5)).toBeGreaterThanOrEqual(around20);
+  });
+
+  it('Leicht wirft nicht nur 20, 19 und 18: viele Darts landen woanders', () => {
+    const numbers = scoringNumbers(botSkillForLevel('leicht').targetAverage, 300, 34);
+    expect(portion(numbers, 20, 19, 18)).toBeLessThan(0.45);
+    expect(new Set(numbers).size).toBe(21);
   });
 
   it('schwächere Stufen wechseln häufiger von der 20 weg', () => {

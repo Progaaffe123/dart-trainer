@@ -19,7 +19,8 @@ export const MAX_BOT_AVERAGE = 110;
 
 export type BotLevel = 'leicht' | 'schwer' | 'profi';
 
-const TARGET_AVERAGES: Readonly<Record<BotLevel, number>> = { leicht: 35, schwer: 55, profi: 80 };
+/** Leicht ist ein Anfänger (Ø 24); bis Update 6 war es Ø 35. */
+const TARGET_AVERAGES: Readonly<Record<BotLevel, number>> = { leicht: 24, schwer: 55, profi: 80 };
 
 export const BOT_LEVELS: readonly { level: BotLevel; label: string; targetAverage: number }[] = [
   { level: 'leicht', label: 'Leicht', targetAverage: TARGET_AVERAGES.leicht },
@@ -159,6 +160,11 @@ interface Accuracy {
   wide: number;
   /** Anteil ganz neben die Scheibe, wenn auf ein Triple gezielt wird. */
   off: number;
+  /**
+   * Anfänger-Streuung: Anteil, der irgendwo auf der Scheibe landet (zufällige Zahl), beim Triple
+   * und bei Fehlwürfen auf Single und Doppel. 0 ab der früheren Stufe Leicht (Ø 35).
+   */
+  scatter: number;
   /** Chance je Aufnahme, beim Scoren auf T19 statt T20 zu gehen. */
   switch19: number;
   /** Ebenso für T18. */
@@ -168,24 +174,29 @@ interface Accuracy {
 /** Stützstellen nach Ziel-Average, aufsteigend; per Simulation von 501-Double-Out-Legs kalibriert. */
 const CALIBRATION: readonly (Accuracy & { average: number })[] = [
   {
-    average: 20, triple: 0.02, tripleToSingle: 0.25, double: 0.06, bull: 0.02, single: 0.45,
-    wide: 0.1, off: 0.025, switch19: 0.32, switch18: 0.12,
+    average: 20, triple: 0.01, tripleToSingle: 0.23, double: 0.045, bull: 0.015, single: 0.3,
+    wide: 0.13, off: 0.08, scatter: 0.3, switch19: 0.42, switch18: 0.16,
+  },
+  // Leicht: Anfänger. Trifft die angepeilte Zahl nur in gut einem Drittel der Würfe.
+  {
+    average: 24, triple: 0.012, tripleToSingle: 0.285, double: 0.06, bull: 0.02, single: 0.32,
+    wide: 0.12, off: 0.065, scatter: 0.27, switch19: 0.4, switch18: 0.15,
   },
   {
     average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6,
-    wide: 0.07, off: 0.015, switch19: 0.3, switch18: 0.1,
+    wide: 0.07, off: 0.015, scatter: 0, switch19: 0.3, switch18: 0.1,
   },
   {
     average: 55, triple: 0.12, tripleToSingle: 0.68, double: 0.22, bull: 0.08, single: 0.74,
-    wide: 0.04, off: 0, switch19: 0.24, switch18: 0.08,
+    wide: 0.04, off: 0, scatter: 0, switch19: 0.24, switch18: 0.08,
   },
   {
     average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85,
-    wide: 0.02, off: 0, switch19: 0.14, switch18: 0.03,
+    wide: 0.02, off: 0, scatter: 0, switch19: 0.14, switch18: 0.03,
   },
   {
     average: 110, triple: 0.6, tripleToSingle: 0.25, double: 0.55, bull: 0.25, single: 0.95,
-    wide: 0, off: 0, switch19: 0.04, switch18: 0,
+    wide: 0, off: 0, scatter: 0, switch19: 0.04, switch18: 0,
   },
 ];
 
@@ -213,6 +224,7 @@ function accuracy({ targetAverage }: BotSkill): Accuracy {
     single: mix('single'),
     wide: mix('wide'),
     off: mix('off'),
+    scatter: mix('scatter'),
     switch19: mix('switch19'),
     switch18: mix('switch18'),
   };
@@ -230,6 +242,8 @@ function throwAtTriple(number: number, acc: Accuracy, rng: Rng): Dart {
   if (r < limit) return valid(neighbour(number, rng), 3);
   limit += acc.off;
   if (r < limit) return MISS;
+  limit += acc.scatter;
+  if (r < limit) return randomSingle(rng);
   limit += acc.wide;
   if (r < limit) return valid(neighbour(number, rng, 2), 1);
   return valid(neighbour(number, rng), 1);
@@ -266,8 +280,17 @@ export function throwAt(target: Dart, skill: BotSkill, rng: Rng): Dart {
   const { number, multiplier } = target;
   if (number === BULL) return throwAtBull(multiplier, acc, rng);
   if (multiplier === 3) return throwAtTriple(number, acc, rng);
-  if (multiplier === 2) return rng() < acc.double ? target : missDouble(number, rng);
-  return rng() < acc.single ? target : missSingle(number, rng);
+  if (multiplier === 2) return rng() < acc.double ? target : (scattered(acc, rng) ?? missDouble(number, rng));
+  return rng() < acc.single ? target : (scattered(acc, rng) ?? missSingle(number, rng));
+}
+
+/**
+ * Anfänger-Fehlwurf irgendwohin auf die Scheibe; `null`, wenn nicht. Ohne Streuung wird kein
+ * Zufallswert verbraucht, damit Schwer und Profi genau wie bisher werfen.
+ */
+function scattered(acc: Accuracy, rng: Rng): Dart | null {
+  if (acc.scatter === 0) return null;
+  return rng() < acc.scatter ? randomSingle(rng) : null;
 }
 
 /** Scoring-Feld der Aufnahme: ergibt sich aus dem ersten Dart, davor wird gewürfelt. */
