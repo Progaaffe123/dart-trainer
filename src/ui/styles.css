@@ -729,6 +729,35 @@ body:has(.play) {
   font-weight: 600;
 }
 
+.breakdown h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.breakdown__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.breakdown__list > div {
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.breakdown__list dt {
+  color: var(--muted);
+}
+
+.breakdown__list dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Wenig Platz je Karte: drei oder vier Spieler. */
 .play:has(.card:nth-child(3)) {
   --card-rest: 1.7rem;

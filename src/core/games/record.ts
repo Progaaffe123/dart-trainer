@@ -9,6 +9,10 @@ export function trainingResult(state: GameState): number | null {
   switch (state.type) {
     case 'aroundTheClock':
       return state.dartsThrown;
+    case 'doubles':
+      return state.hits;
+    case 'checkIn':
+      return state.checkIns;
     case 'scoring':
       return state.points;
     case 'cricket':
@@ -16,7 +20,7 @@ export function trainingResult(state: GameState): number | null {
   }
 }
 
-/** Around the Clock: wenigste Darts. Punkte-Training: meiste Punkte. */
+/** Around the Clock: wenigste Darts. Sonst: meiste Treffer, Check-ins oder Punkte. */
 export function bestResult(type: TrainingType, results: readonly number[]): number | null {
   if (results.length === 0) return null;
   return type === 'aroundTheClock' ? Math.min(...results) : Math.max(...results);
@@ -34,6 +38,11 @@ export function sameConfig(a: GameConfig, b: GameConfig): boolean {
   switch (a.type) {
     case 'aroundTheClock':
       return b.type === a.type && b.field === a.field;
+    case 'doubles':
+      // Die ausgeloste Reihenfolge selbst ist jedes Mal anders und zählt nicht.
+      return b.type === a.type && b.order === a.order && b.dartsPerDouble === a.dartsPerDouble;
+    case 'checkIn':
+      return b.type === a.type && b.target === a.target && b.attempts === a.attempts;
     case 'scoring':
       return b.type === a.type && b.target === a.target && b.visits === a.visits;
     case 'cricket':

@@ -1,20 +1,21 @@
 import { useState } from 'react';
-import { CLOCK_FIELD_NAMES, formatResult, gameTitle } from '../../app/gameView';
-import type { ClockField } from '../../core/games/aroundTheClock';
+import { formatResult, gameTitle } from '../../app/gameView';
+import { DOUBLES_IN_ORDER } from '../../core/games/doubles';
 import type { TrainingConfig } from '../../core/games/game';
 import type { TrainingType } from '../../core/games/record';
-import { SCORING_TARGETS, SCORING_VISITS, type ScoringConfig } from '../../core/games/scoring';
 import { Choice } from '../components/Choice';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { PlayerChoice } from '../components/PlayerChoice';
+import { TrainingRules } from '../components/TrainingRules';
 import { useStartGame } from '../useStartGame';
 import { describeSkipped, useTrainingRecord, type RecordState } from '../useTrainingRecord';
 
-const TYPES: readonly TrainingType[] = ['aroundTheClock', 'scoring'];
-const FIELDS: readonly ClockField[] = ['any', 'double', 'triple'];
+const TYPES: readonly TrainingType[] = ['aroundTheClock', 'doubles', 'checkIn', 'scoring'];
 
 const EXPLANATIONS: Readonly<Record<TrainingType, string>> = {
   aroundTheClock: 'Triff der Reihe nach die 1 bis 20. Je weniger Darts du brauchst, desto besser.',
+  doubles: 'Wirf auf jedes Doppel gleich viele Darts, von D1 bis D20 und Bull. Danach siehst du, welche Doppel sitzen.',
+  checkIn: 'Double-In üben: Triff dein Doppel. Ein Versuch hat bis zu drei Darts und endet mit dem ersten Treffer.',
   scoring: 'Wirf immer auf dasselbe Triple und sammle so viele Punkte wie möglich. Alles, was du triffst, zählt.',
 };
 
@@ -40,8 +41,12 @@ export interface TrainingChoice {
   playerId: string | null;
 }
 
-const DEFAULT_CLOCK = { type: 'aroundTheClock', field: 'any' } as const;
-const DEFAULT_SCORING = { type: 'scoring', target: 20, visits: 10 } as const;
+const DEFAULTS: Readonly<Record<TrainingType, TrainingConfig>> = {
+  aroundTheClock: { type: 'aroundTheClock', field: 'any' },
+  doubles: { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER },
+  checkIn: { type: 'checkIn', target: 20, attempts: 10 },
+  scoring: { type: 'scoring', target: 20, visits: 10 },
+};
 
 interface TrainingScreenProps {
   initial?: TrainingChoice;
@@ -50,18 +55,19 @@ interface TrainingScreenProps {
 }
 
 export function TrainingScreen({ initial, onBack, onStarted }: TrainingScreenProps) {
-  const last = initial?.config;
-  const clock = last?.type === 'aroundTheClock' ? last : DEFAULT_CLOCK;
-  const scoring = last?.type === 'scoring' ? last : DEFAULT_SCORING;
-  const [type, setType] = useState<TrainingType>(last?.type ?? 'aroundTheClock');
-  const [field, setField] = useState<ClockField>(clock.field);
-  const [target, setTarget] = useState<ScoringConfig['target']>(scoring.target);
-  const [visits, setVisits] = useState<ScoringConfig['visits']>(scoring.visits);
+  const [type, setType] = useState<TrainingType>(initial?.config.type ?? 'aroundTheClock');
+  /** Je Übung die eingestellten Regeln, damit sie beim Wechseln erhalten bleiben. */
+  const [configs, setConfigs] = useState(() =>
+    initial === undefined ? DEFAULTS : { ...DEFAULTS, [initial.config.type]: initial.config },
+  );
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { starting, start } = useStartGame(onStarted, setError);
 
-  const config: TrainingConfig = type === 'aroundTheClock' ? { type, field } : { type, target, visits };
+  const config = configs[type];
+  const setConfig = (next: TrainingConfig) => {
+    setConfigs((current) => ({ ...current, [next.type]: next }));
+  };
   const record = useTrainingRecord(playerId === null ? null : { config, playerId });
 
   return (
@@ -88,32 +94,7 @@ export function TrainingScreen({ initial, onBack, onStarted }: TrainingScreenPro
           onChange={setType}
         />
         <p className="hint">{EXPLANATIONS[type]}</p>
-        {type === 'aroundTheClock' ? (
-          <Choice
-            legend="Was zählt als Treffer?"
-            name="field"
-            options={FIELDS.map((f) => ({ value: f, label: CLOCK_FIELD_NAMES[f] }))}
-            value={field}
-            onChange={setField}
-          />
-        ) : (
-          <>
-            <Choice
-              legend="Ziel"
-              name="target"
-              options={SCORING_TARGETS.map((t) => ({ value: t, label: `T${String(t)}` }))}
-              value={target}
-              onChange={setTarget}
-            />
-            <Choice
-              legend="Aufnahmen"
-              name="visits"
-              options={SCORING_VISITS.map((v) => ({ value: v, label: String(v) }))}
-              value={visits}
-              onChange={setVisits}
-            />
-          </>
-        )}
+        <TrainingRules config={config} onChange={setConfig} />
       </section>
 
       <section className="stack" aria-label="Wer trainiert">

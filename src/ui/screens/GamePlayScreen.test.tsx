@@ -5,6 +5,7 @@ import { GameService } from '../../app/gameService';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import type { Participant } from '../../app/ports';
 import { MISS } from '../../core/dart';
+import { DOUBLES_IN_ORDER } from '../../core/games/doubles';
 import type { GameConfig } from '../../core/games/game';
 import { err } from '../../core/result';
 import { seededRng } from '../../core/rng';
@@ -16,6 +17,8 @@ const ANDY: Participant = { kind: 'human', playerId: 'andy' };
 const BEA: Participant = { kind: 'human', playerId: 'bea' };
 const BOT: Participant = { kind: 'bot', name: 'Bot (Schwer)', skill: { targetAverage: 55 } };
 const CLOCK: GameConfig = { type: 'aroundTheClock', field: 'any' };
+const DOUBLES: GameConfig = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER };
+const CHECK_IN: GameConfig = { type: 'checkIn', target: 16, attempts: 10 };
 const SCORING: GameConfig = { type: 'scoring', target: 20, visits: 5 };
 const CRICKET: GameConfig = { type: 'cricket' };
 
@@ -115,6 +118,48 @@ describe('Around the Clock spielen', () => {
     await waitFor(() => { expect(onAgain).toHaveBeenCalledWith('id-1'); });
     const next = await gameService.load('id-1');
     expect(next.ok && next.value.game).toEqual({ config: CLOCK, playerCount: 1, darts: [] });
+  });
+});
+
+describe('Doppel-Training spielen', () => {
+  it('wechselt nach drei Darts das Doppel, auch bei schnellem Tippen; Rückgängig geht zurück', async () => {
+    const { user } = await setup(DOUBLES);
+    expect(value('Ziel')).toHaveTextContent('D1');
+    act(() => {
+      for (const name of ['Getroffen', 'Daneben', 'Getroffen', 'Getroffen']) key(name).click();
+    });
+    await waitFor(() => { expect(value('Treffer')).toHaveTextContent('3'); });
+    expect(value('Ziel')).toHaveTextContent('D2');
+    expect(darts()).toEqual(['✓', '', '']);
+    await user.click(key('Rückgängig'));
+    await user.click(key('Rückgängig'));
+    await waitFor(() => { expect(value('Ziel')).toHaveTextContent('D1'); });
+    expect(darts()).toEqual(['✓', '✗', '']);
+  });
+
+  it('zeigt am Ende die Treffer je Doppel', async () => {
+    const { user } = await setup(DOUBLES, [ANDY], { misses: 62 });
+    await user.click(key('Getroffen'));
+    const summary = within(await screen.findByRole('region', { name: 'Treffer je Doppel' }));
+    expect(screen.getByText('1 Treffer')).toBeInTheDocument();
+    expect(summary.getByLabelText('Bull: 1/3')).toBeInTheDocument();
+    expect(summary.getByLabelText('D20: 0/3')).toBeInTheDocument();
+  });
+});
+
+describe('Check-in-Training spielen', () => {
+  it('ein Treffer beendet den Versuch, das Ergebnis zählt die Check-ins', async () => {
+    const { user } = await setup(CHECK_IN);
+    expect(value('Ziel')).toHaveTextContent('D16');
+    await user.click(key('Daneben'));
+    await user.click(key('Getroffen'));
+    await waitFor(() => { expect(value('Versuch')).toHaveTextContent('2/10'); });
+    expect(darts()).toEqual(['✗', '✓', '']);
+    act(() => {
+      for (let i = 0; i < 9; i += 1) key('Getroffen').click();
+    });
+    expect(await screen.findByText('10 Check-ins')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Treffer je Doppel' })).not.toBeInTheDocument();
   });
 });
 

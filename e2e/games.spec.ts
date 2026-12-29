@@ -87,6 +87,28 @@ test('Around the Clock: werfen, neu laden, fortsetzen, fertig spielen, Rekord', 
   await expect(page.getByLabel('Ziel')).toHaveText('1');
 });
 
+test('Doppel-Training zufällig: Reihenfolge übersteht das Neuladen, am Ende Treffer je Doppel', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Training', exact: true }).click();
+  await page.getByLabel('Neuer Spieler').fill('Andy');
+  await page.getByRole('button', { name: 'Anlegen' }).click();
+  await page.getByRole('radio', { name: 'Doppel-Training' }).click();
+  await page.getByRole('radio', { name: 'Zufällig' }).click();
+  await page.getByRole('button', { name: 'Training starten' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Getroffen' }).click();
+  await expect(page.getByLabel('Doppel:')).toHaveText('2/21');
+  const target = (await page.getByLabel('Ziel:').textContent()) ?? '';
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Doppel-Training fortsetzen' }).click();
+  await expect(page.getByLabel('Ziel:')).toHaveText(target);
+  for (let i = 0; i < 60; i++) await page.getByRole('button', { name: 'Daneben' }).click();
+  await expect(page.getByRole('region', { name: 'Treffer je Doppel' })).toBeVisible();
+  await expect(page.getByLabel(`${target}: 0/3`, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/: 3\/3$/)).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('Cricket gegen den Bot: Treffer stehen auf der Tafel, der Bot antwortet', async ({ page }) => {
   await page.goto('/');
   await startCricket(page, 1);
@@ -115,6 +137,19 @@ for (const { name, width, height, insets } of VIEWPORTS) {
       await expect(page.getByLabel('Ziel')).toHaveText('2');
       await expectFits(page, width, height, insets);
     });
+
+    for (const [type, before, after] of [
+      ['Doppel-Training', 'D1', 'D2'],
+      ['Check-in-Training', 'D20', 'D20'],
+    ] as const) {
+      test(`${type} passt ohne Scrollen`, async ({ page }) => {
+        await startTraining(page, type);
+        await expect(page.getByLabel('Ziel:')).toHaveText(before);
+        for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Getroffen' }).click();
+        await expect(page.getByLabel('Ziel:')).toHaveText(after);
+        await expectFits(page, width, height, insets);
+      });
+    }
 
     test('Punkte-Training passt ohne Scrollen', async ({ page }) => {
       await startTraining(page, 'Punkte-Training');
