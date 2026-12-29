@@ -174,13 +174,13 @@ interface Accuracy {
 /** Stützstellen nach Ziel-Average, aufsteigend; per Simulation von 501-Double-Out-Legs kalibriert. */
 const CALIBRATION: readonly (Accuracy & { average: number })[] = [
   {
-    average: 20, triple: 0.01, tripleToSingle: 0.23, double: 0.045, bull: 0.015, single: 0.3,
+    average: 20, triple: 0.01, tripleToSingle: 0.23, double: 0.035, bull: 0.015, single: 0.3,
     wide: 0.13, off: 0.08, scatter: 0.3, switch19: 0.42, switch18: 0.16,
   },
   // Leicht: Anfänger. Trifft die angepeilte Zahl nur in gut einem Drittel der Würfe.
   {
-    average: 24, triple: 0.012, tripleToSingle: 0.285, double: 0.06, bull: 0.02, single: 0.32,
-    wide: 0.12, off: 0.065, scatter: 0.27, switch19: 0.4, switch18: 0.15,
+    average: 24, triple: 0.012, tripleToSingle: 0.32, double: 0.045, bull: 0.02, single: 0.32,
+    wide: 0.11, off: 0.06, scatter: 0.24, switch19: 0.4, switch18: 0.15,
   },
   {
     average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6,

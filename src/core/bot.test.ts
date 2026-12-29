@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { suggestCheckout } from './checkout';
 import {
   BOT_LEVELS,
   botDart,
@@ -270,7 +271,7 @@ describe('Streumodell', () => {
   });
 
   describe.each([
-    { level: 'leicht', double: [0.045, 0.075], bull: [0.01, 0.03] },
+    { level: 'leicht', double: [0.035, 0.055], bull: [0.01, 0.03] },
     { level: 'schwer', double: [0.18, 0.26], bull: [0.06, 0.1] },
     { level: 'profi', double: [0.34, 0.42], bull: [0.12, 0.18] },
   ] as const)('Stufe $level auf Doppel und Bull', ({ level, double, bull }) => {
@@ -476,6 +477,37 @@ function simulateAverage(targetAverage: number, config: X01Config, legs: number,
   }
   return { avg: ((legs * config.startScore) / darts) * 3, dartsPerLeg: darts / legs };
 }
+
+/** Darts von der ersten Finish-Möglichkeit (Rest mit Checkout-Weg) bis zum Checkout, je Leg. */
+function finishPhase(targetAverage: number, legs: number, seed: number): number[] {
+  const rng = seededRng(seed);
+  const result: number[] = [];
+  for (let leg = 0; leg < legs; leg += 1) {
+    let m = must(newMatch(CONFIG, 1));
+    let s = computeState(m);
+    let darts = 0;
+    let first = -1;
+    while (s.winner === null) {
+      const left = (3 - s.currentVisitDarts.length) as 1 | 2 | 3;
+      if (first < 0 && suggestCheckout(at(s.remaining, 0), left, 'double') !== null) first = darts;
+      const added = addEvent(m, { type: 'dart', dart: botDart(s, 0, CONFIG, { targetAverage }, rng) });
+      if (!added.ok) throw new Error('Event');
+      m = added.value;
+      s = computeState(m);
+      darts += 1;
+    }
+    result.push(darts - first);
+  }
+  return result;
+}
+
+describe('Finish-Phase', () => {
+  it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 15 Darts', () => {
+    const phase = finishPhase(botSkillForLevel('leicht').targetAverage, 300, 41);
+    expect(phase.reduce((a, b) => a + b, 0) / phase.length).toBeGreaterThanOrEqual(15);
+    expect(Math.min(...phase)).toBeGreaterThanOrEqual(1);
+  });
+});
 
 describe('Kalibrierung (501, Double-Out)', () => {
   it.each(BOT_LEVELS)('$label: Average liegt innerhalb von 10 %', ({ targetAverage }) => {
