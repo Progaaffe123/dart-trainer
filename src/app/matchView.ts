@@ -2,7 +2,7 @@ import { dartLabel, dartScore, type Dart } from '../core/dart';
 import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
 import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
 import { computeState, type OutMode, type X01Config, type VisitRecord, type X01State } from '../core/x01/match';
-import type { Participant, Player, StoredMatch } from './ports';
+import type { Participant, Player, Settings, StoredMatch } from './ports';
 
 export const UNKNOWN_PLAYER_NAME = 'Unbekannter Spieler';
 
@@ -124,8 +124,16 @@ function participantVisit(state: X01State, player: number): VisitView {
   };
 }
 
-/** Bereitet ein gespeichertes Spiel für die Anzeige auf (rein, ohne Seiteneffekte). */
-export function buildMatchView(stored: StoredMatch, players: Player[]): MatchView {
+/** Was aus den Einstellungen in die Anzeige einfließt. */
+export type ViewSettings = Pick<Settings, 'preferredDouble'>;
+
+const NO_SETTINGS: ViewSettings = { preferredDouble: null };
+
+/**
+ * Bereitet ein gespeichertes Spiel für die Anzeige auf (rein, ohne Seiteneffekte).
+ * Das Lieblingsdoppel gilt nur für Vorschläge an Menschen, nie für den Bot.
+ */
+export function buildMatchView(stored: StoredMatch, players: Player[], settings: ViewSettings = NO_SETTINGS): MatchView {
   const { config } = stored.match;
   const state = computeState(stored.match);
   const stats = computeMatchStats(state, config);
@@ -133,8 +141,10 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
   const dartsLeft = (DARTS_PER_VISIT - state.currentVisitDarts.length) as 1 | 2 | 3;
   const over = state.winner !== null;
   const doubledIn = state.hasDoubledIn[current] === true;
+  const isBotTurn = !over && stored.participants[current]?.kind === 'bot';
+  const preferred = isBotTurn ? null : settings.preferredDouble;
   const suggestion =
-    over || !doubledIn ? null : suggestCheckout(state.remaining[current] ?? 0, dartsLeft, config.outMode);
+    over || !doubledIn ? null : suggestCheckout(state.remaining[current] ?? 0, dartsLeft, config.outMode, preferred);
   const minCheckoutDarts = over ? null : minCheckoutDartsFromVisitStart(stored, current, state.currentVisitDarts.length);
 
   return {
@@ -155,7 +165,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[]): MatchVie
     canFinish: minCheckoutDarts !== null,
     minCheckoutDarts,
     outMode: config.outMode,
-    isBotTurn: !over && stored.participants[current]?.kind === 'bot',
+    isBotTurn,
     winnerIndex: state.winner,
     configSummary: summarizeConfig(config),
     showSets: config.setsToWinMatch > 1,
@@ -180,15 +190,19 @@ export function isBotCheckout(stored: StoredMatch): boolean {
  * obwohl der Spielzustand schon beim nächsten Leg bzw. beim Spielende ist. `null`, wenn das
  * letzte Ereignis kein Checkout war.
  */
-export function buildCheckoutView(stored: StoredMatch, players: Player[]): MatchView | null {
+export function buildCheckoutView(
+  stored: StoredMatch,
+  players: Player[],
+  settings: ViewSettings = NO_SETTINGS,
+): MatchView | null {
   const { match } = stored;
   const state = computeState(match);
   const last = justCheckedOut(state);
   if (last === null) return null;
 
   const winner = last.playerIndex;
-  const before = buildMatchView({ ...stored, match: { ...match, events: match.events.slice(0, -1) } }, players);
-  const after = buildMatchView(stored, players);
+  const before = buildMatchView({ ...stored, match: { ...match, events: match.events.slice(0, -1) } }, players, settings);
+  const after = buildMatchView(stored, players, settings);
   const dartsInLeg = state.visits
     .filter((v) => v.playerIndex === winner && v.set === last.set && v.leg === last.leg)
     .reduce((sum, v) => sum + v.dartsThrown, 0);

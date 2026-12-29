@@ -261,6 +261,22 @@ describe('buildMatchView', () => {
       expect(buildMatchView(stored, PLAYERS).checkout).toEqual(['T19', 'D12']);
     });
 
+    it('führt einen Menschen mit Lieblingsdoppel zum nächstgelegenen Doppel', async () => {
+      const { stored } = await build([HUMAN], [...t20x3, ...t20x3]);
+      expect(buildMatchView(stored, PLAYERS, { preferredDouble: 16 }).checkout).toEqual(['T20', 'T17', 'D15']);
+      expect(buildMatchView(stored, PLAYERS, { preferredDouble: null }).checkout).toEqual(['T20', 'T19', 'D12']);
+    });
+
+    it('der Bot bekommt den Vorschlag ohne Lieblingsdoppel', async () => {
+      // Der Bot wirft zwei Aufnahmen mit T20, Andy jeweils drei Fehlwürfe: Der Bot steht auf 141.
+      const misses = [MISS, MISS, MISS];
+      const { stored } = await build([BOT, HUMAN], [...t20x3, ...misses, ...t20x3, ...misses]);
+      const view = buildMatchView(stored, PLAYERS, { preferredDouble: 16 });
+      expect(view.isBotTurn).toBe(true);
+      expect(view.participants[0]?.remaining).toBe(141);
+      expect(view.checkout).toEqual(['T20', 'T19', 'D12']);
+    });
+
     it('ist null, wenn kein Finish möglich ist', async () => {
       const { stored } = await build([HUMAN], [...t20x3, d(20, 3), d(20, 3), d(16, 2)]);
       // 501 - 180 - 152 = 169
