@@ -1,8 +1,9 @@
-import type { MatchRepository, PlayerRepository } from './ports';
+import type { MatchRepository, PlayerRepository, SettingsRepository } from './ports';
 
 export interface Store {
   players: PlayerRepository;
   matches: MatchRepository;
+  settings: SettingsRepository;
 }
 
 export interface StoreSelection {

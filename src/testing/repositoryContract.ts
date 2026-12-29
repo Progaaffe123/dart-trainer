@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MatchRepository, Player, PlayerRepository, StoredMatch } from '../app/ports';
+import type { MatchRepository, Player, PlayerRepository, SettingsRepository, StoredMatch } from '../app/ports';
 import { addEvent, newMatch, type X01Config, type X01Match } from '../core/x01/match';
 import { createDart } from '../core/dart';
 
@@ -41,6 +41,7 @@ export function storedMatch(id: string, overrides: Partial<StoredMatch> = {}): S
 export interface RepositoryFixture {
   players: PlayerRepository;
   matches: MatchRepository;
+  settings: SettingsRepository;
 }
 
 /** Vertragstests, die jede Repository-Implementierung erfüllen muss. */
@@ -72,6 +73,26 @@ export function describeRepositoryContract(name: string, create: () => Promise<R
         a.name = 'verändert';
         const list = await fx.players.list();
         expect(list.ok && list.value[0]?.name).toBe('Andy');
+      });
+    });
+
+    describe('settings', () => {
+      it('liefert anfangs null (noch nichts eingestellt)', async () => {
+        expect(await fx.settings.load()).toEqual({ ok: true, value: null });
+      });
+
+      it('speichert und lädt die Einstellungen, erneutes Speichern überschreibt', async () => {
+        expect((await fx.settings.save({ preferredDouble: 16 })).ok).toBe(true);
+        expect(await fx.settings.load()).toEqual({ ok: true, value: { preferredDouble: 16 } });
+        expect((await fx.settings.save({ preferredDouble: null })).ok).toBe(true);
+        expect(await fx.settings.load()).toEqual({ ok: true, value: { preferredDouble: null } });
+      });
+
+      it('save lehnt ungültige Einstellungen mit CORRUPT_DATA ab und behält die alten', async () => {
+        await fx.settings.save({ preferredDouble: 16 });
+        const r = await fx.settings.save({ preferredDouble: 17.5 });
+        expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+        expect(await fx.settings.load()).toEqual({ ok: true, value: { preferredDouble: 16 } });
       });
     });
 

@@ -1,16 +1,28 @@
 import { err, ok, type Result } from '../core/result';
-import type { MatchRepository, PlayerRepository, SkippedRecord, StorageError, StoredMatch, Player } from './ports';
+import type {
+  MatchRepository,
+  Player,
+  PlayerRepository,
+  Settings,
+  SettingsRepository,
+  SkippedRecord,
+  StorageError,
+  StoredMatch,
+} from './ports';
+import { settingsRecord, validateSettings } from './validateSettings';
 import { validateStoredMatch } from './validateStoredMatch';
 
 export interface InMemoryStore {
   players: PlayerRepository;
   matches: MatchRepository;
+  settings: SettingsRepository;
 }
 
 /** Repositories im Arbeitsspeicher für App-Tests; speichert und liefert Kopien wie ein echter Speicher. */
 export function createInMemoryStore(): InMemoryStore {
   const players = new Map<string, Player>();
   const matches = new Map<string, StoredMatch>();
+  let settings: Settings | null = null;
   const clone = (m: StoredMatch): Result<StoredMatch, StorageError> => {
     try {
       return ok(structuredClone(m));
@@ -34,6 +46,14 @@ export function createInMemoryStore(): InMemoryStore {
   };
 
   return {
+    settings: {
+      load: () => Promise.resolve(ok(settings === null ? null : { ...settings })),
+      save: (s) => {
+        const checked = validateSettings(settingsRecord(s));
+        if (checked.ok) settings = checked.value;
+        return Promise.resolve(checked.ok ? ok(undefined) : checked);
+      },
+    },
     players: {
       list: () =>
         Promise.resolve(

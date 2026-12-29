@@ -1,4 +1,5 @@
 import type { BotSkill } from '../core/bot';
+import type { PreferredDouble } from '../core/checkout';
 import type { Result } from '../core/result';
 import type { X01Match } from '../core/x01/match';
 
@@ -59,4 +60,16 @@ export interface MatchRepository {
   findUnfinished(): Promise<Result<{ match: StoredMatch | null; skipped: SkippedRecord[] }, StorageError>>;
   /** Ladbare beendete Spiele, zuletzt beendetes zuerst; unladbare Datensätze stehen in `skipped`. */
   listFinished(): Promise<Result<{ matches: StoredMatch[]; skipped: SkippedRecord[] }, StorageError>>;
+}
+
+/** Einstellungen der App (gelten für alle menschlichen Spieler). */
+export interface Settings {
+  /** Lieblingsdoppel für Checkout-Vorschläge; `null` = keins. Der Bot ist nicht betroffen. */
+  preferredDouble: PreferredDouble | null;
+}
+
+export interface SettingsRepository {
+  /** `null`, solange noch nichts gespeichert wurde. */
+  load(): Promise<Result<Settings | null, StorageError>>;
+  save(s: Settings): Promise<Result<void, StorageError>>;
 }

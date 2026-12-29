@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeRepositoryContract, storedMatch } from '../testing/repositoryContract';
@@ -152,6 +153,53 @@ describe('Dexie-Repositories: Fehlerfälle', () => {
     expect(await store.matches.listFinished()).toEqual({ ok: false, error: expected });
     expect(await store.players.list()).toEqual({ ok: false, error: expected });
     expect(await store.players.save({ id: 'a', name: 'A', createdAt: 'x' })).toEqual({ ok: false, error: expected });
+  });
+});
+
+describe('Datenbank-Upgrade von Version 1 (ohne Einstellungen)', () => {
+  it('behält Spieler und Spiele und legt die Einstellungen an', async () => {
+    const indexedDB = new IDBFactory();
+    const name = 'upgrade-test';
+    // So hat die bisherige App-Version die Datenbank angelegt.
+    const old = new Dexie(name, { indexedDB, IDBKeyRange });
+    old.version(1).stores({ players: 'id', matches: 'id, finishedAt, updatedAt' });
+    const player = { id: 'a', name: 'Andy', createdAt: '2026-12-21T09:00:00.000Z' };
+    const oldMatch: Record<string, unknown> = { ...storedMatch('alt'), schemaVersion: 1 };
+    delete oldMatch.abortedAt;
+    await old.table('players').put(player);
+    await old.table('matches').put(oldMatch);
+    old.close();
+
+    const store = createDexieStore({ indexedDB, IDBKeyRange, name });
+    expect(await store.players.list()).toEqual({ ok: true, value: [player] });
+    expect(await store.matches.get('alt')).toEqual({ ok: true, value: storedMatch('alt') });
+    expect(await store.settings.load()).toEqual({ ok: true, value: null });
+    expect((await store.settings.save({ preferredDouble: 20 })).ok).toBe(true);
+    expect(await store.settings.load()).toEqual({ ok: true, value: { preferredDouble: 20 } });
+    expect(store.db.verno).toBe(2);
+    store.db.close();
+  });
+});
+
+describe('Dexie-Einstellungen: Fehlerfälle', () => {
+  it('meldet einen beschädigten Einstellungs-Datensatz als CORRUPT_DATA', async () => {
+    const store = freshStore();
+    await store.db.settings.put({ id: 'app', schemaVersion: 1, preferredDouble: 'D16' });
+    const r = await store.settings.load();
+    expect(!r.ok && r.error.code).toBe('CORRUPT_DATA');
+  });
+
+  it('bildet Speicherfehler beim Sichern der Einstellungen ab', async () => {
+    const store = freshStore();
+    vi.spyOn(store.db.settings, 'put').mockRejectedValue(namedError('QuotaExceededError'));
+    const r = await store.settings.save({ preferredDouble: 16 });
+    expect(!r.ok && r.error.code).toBe('QUOTA_EXCEEDED');
+  });
+
+  it('liefert STORAGE_UNAVAILABLE ohne IndexedDB', async () => {
+    const store = createDexieStore({ name: 'ohne-idb-2' });
+    const r = await store.settings.load();
+    expect(!r.ok && r.error.code).toBe('STORAGE_UNAVAILABLE');
   });
 });
 

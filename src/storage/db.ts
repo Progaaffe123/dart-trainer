@@ -15,6 +15,7 @@ export interface DbOptions {
 export class DartDb extends Dexie {
   players!: Table<unknown, string>;
   matches!: Table<unknown, string>;
+  settings!: Table<unknown, string>;
 
   constructor(options: DbOptions = {}) {
     super(options.name ?? DB_NAME, {
@@ -24,6 +25,11 @@ export class DartDb extends Dexie {
     this.version(1).stores({
       players: 'id',
       matches: 'id, finishedAt, updatedAt',
+    });
+    // Version 2 legt nur die Einstellungen an; Spieler und Spiele bleiben unberührt.
+    // Spiel-Datensätze der Version 1 werden beim Lesen migriert (validateStoredMatch).
+    this.version(2).stores({
+      settings: 'id',
     });
   }
 }

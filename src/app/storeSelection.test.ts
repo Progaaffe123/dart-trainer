@@ -6,7 +6,7 @@ import { selectStore } from './storeSelection';
 
 function primaryWith(list: PlayerRepository['list']) {
   const base = createInMemoryStore();
-  return { players: { ...base.players, list }, matches: base.matches };
+  return { ...base, players: { ...base.players, list } };
 }
 
 describe('selectStore', () => {

@@ -1,5 +1,15 @@
+import { SETTINGS_ID, settingsRecord, validateSettings } from '../app/validateSettings';
 import { validatePlayer, validateStoredMatch } from '../app/validateStoredMatch';
-import type { MatchRepository, Player, PlayerRepository, SkippedRecord, StorageError, StoredMatch } from '../app/ports';
+import type {
+  MatchRepository,
+  Player,
+  PlayerRepository,
+  Settings,
+  SettingsRepository,
+  SkippedRecord,
+  StorageError,
+  StoredMatch,
+} from '../app/ports';
 import { err, ok, type Result } from '../core/result';
 import { DartDb, type DbOptions } from './db';
 import { toStorageError } from './errors';
@@ -7,6 +17,7 @@ import { toStorageError } from './errors';
 export interface DexieStore {
   players: PlayerRepository;
   matches: MatchRepository;
+  settings: SettingsRepository;
   /** Nur für Tests und Diagnose. */
   db: DartDb;
 }
@@ -102,8 +113,26 @@ function createMatches(db: DartDb): MatchRepository {
   };
 }
 
+function createSettings(db: DartDb): SettingsRepository {
+  return {
+    load: () =>
+      guard<Settings | null>(async () => {
+        const raw = await db.settings.get(SETTINGS_ID);
+        return raw === undefined ? ok(null) : validateSettings(raw);
+      }),
+    save: (s) =>
+      guard(async () => {
+        const record = settingsRecord(s);
+        const checked = validateSettings(record);
+        if (!checked.ok) return checked;
+        await db.settings.put(record);
+        return ok(undefined);
+      }),
+  };
+}
+
 /** Erzeugt die Dexie-Repositories; `options` erlaubt Tests eine eigene IndexedDB-Instanz. */
 export function createDexieStore(options: DbOptions = {}): DexieStore {
   const db = new DartDb(options);
-  return { players: createPlayers(db), matches: createMatches(db), db };
+  return { players: createPlayers(db), matches: createMatches(db), settings: createSettings(db), db };
 }

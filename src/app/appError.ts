@@ -8,6 +8,7 @@ export type AppError =
   | { code: 'NOT_HUMAN_TURN' }
   | { code: 'MATCH_ABORTED' }
   | { code: 'INVALID_SETUP'; reason: string }
+  | { code: 'INVALID_SETTINGS'; reason: string }
   | { code: 'INVALID_PLAYER_NAME'; reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE' };
 
 function describeGameError(e: X01Error): string {
@@ -55,6 +56,8 @@ export function describeAppError(e: AppError): string {
       return 'Das Spiel wurde abgebrochen. Eingaben werden nicht mehr gezählt.';
     case 'INVALID_SETUP':
       return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
+    case 'INVALID_SETTINGS':
+      return `Die Einstellung wurde nicht gespeichert: ${e.reason}`;
     case 'INVALID_PLAYER_NAME':
       return describePlayerNameError(e.reason);
   }
