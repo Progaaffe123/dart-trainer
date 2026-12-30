@@ -179,7 +179,7 @@ const CALIBRATION: readonly (Accuracy & { average: number })[] = [
   },
   // Leicht: Anfänger. Trifft die angepeilte Zahl nur in gut einem Drittel der Würfe.
   {
-    average: 24, triple: 0.012, tripleToSingle: 0.32, double: 0.045, bull: 0.02, single: 0.32,
+    average: 24, triple: 0.012, tripleToSingle: 0.32, double: 0.07, bull: 0.025, single: 0.32,
     wide: 0.11, off: 0.06, scatter: 0.24, switch19: 0.4, switch18: 0.15,
   },
   {

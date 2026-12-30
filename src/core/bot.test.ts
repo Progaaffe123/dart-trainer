@@ -281,7 +281,7 @@ describe('Streumodell', () => {
   });
 
   describe.each([
-    { level: 'leicht', double: [0.035, 0.055], bull: [0.01, 0.03] },
+    { level: 'leicht', double: [0.06, 0.08], bull: [0.015, 0.035] },
     { level: 'schwer', double: [0.18, 0.26], bull: [0.06, 0.1] },
     { level: 'profi', double: [0.34, 0.42], bull: [0.12, 0.18] },
   ] as const)('Stufe $level auf Doppel und Bull', ({ level, double, bull }) => {
@@ -521,9 +521,9 @@ function finishPhase(targetAverage: number, legs: number, seed: number): number[
 }
 
 describe('Finish-Phase', () => {
-  it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 30 Darts', () => {
+  it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 22 Darts', () => {
     const phase = finishPhase(botSkillForLevel('leicht').targetAverage, 300, 41);
-    expect(phase.reduce((a, b) => a + b, 0) / phase.length).toBeGreaterThanOrEqual(30);
+    expect(phase.reduce((a, b) => a + b, 0) / phase.length).toBeGreaterThanOrEqual(22);
     expect(Math.min(...phase)).toBeGreaterThanOrEqual(1);
   });
 });
