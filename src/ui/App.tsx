@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ErrorBanner } from './components/ErrorBanner';
+import { BackupScreen } from './screens/BackupScreen';
 import { CricketSetupScreen } from './screens/CricketSetupScreen';
 import { GamePlayScreen } from './screens/GamePlayScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -13,6 +14,7 @@ type Screen =
   | { name: 'home' }
   | { name: 'players' }
   | { name: 'settings' }
+  | { name: 'backup' }
   | { name: 'setup' }
   | { name: 'play'; matchId: string }
   | { name: 'training'; initial?: TrainingChoice }
@@ -72,6 +74,9 @@ function Screens() {
           onSettings={() => {
             setScreen({ name: 'settings' });
           }}
+          onBackup={() => {
+            setScreen({ name: 'backup' });
+          }}
           onResume={(matchId) => {
             setScreen({ name: 'play', matchId });
           }}
@@ -81,6 +86,8 @@ function Screens() {
       return <PlayersScreen onBack={goHome} />;
     case 'settings':
       return <SettingsScreen onBack={goHome} />;
+    case 'backup':
+      return <BackupScreen onBack={goHome} />;
     case 'setup':
       return (
         <SetupScreen

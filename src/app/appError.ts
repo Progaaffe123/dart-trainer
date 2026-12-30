@@ -1,6 +1,9 @@
 import type { X01Error } from '../core/x01/match';
 import type { StorageError } from './ports';
 
+/** Keine Sicherung dieser App, aus einer neueren App-Version oder im Aufbau beschädigt. */
+export type InvalidBackupReason = 'NOT_BACKUP' | 'NEWER_VERSION' | 'DAMAGED';
+
 export type AppError =
   | { code: 'GAME'; error: X01Error }
   | { code: 'STORAGE'; error: StorageError }
@@ -9,6 +12,8 @@ export type AppError =
   | { code: 'MATCH_ABORTED' }
   | { code: 'INVALID_SETUP'; reason: string }
   | { code: 'INVALID_SETTINGS'; reason: string }
+  | { code: 'INVALID_BACKUP'; reason: InvalidBackupReason }
+  | { code: 'NOTHING_TO_BACK_UP' }
   | { code: 'INVALID_PLAYER_NAME'; reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE' };
 
 function describeGameError(e: X01Error): string {
@@ -41,6 +46,17 @@ function describePlayerNameError(reason: 'EMPTY' | 'TOO_LONG' | 'DUPLICATE'): st
   }
 }
 
+function describeBackupError(reason: InvalidBackupReason): string {
+  switch (reason) {
+    case 'NOT_BACKUP':
+      return 'Diese Datei ist keine Sicherung von Andys Darts oder sie ist unvollständig. Es wurde nichts verändert.';
+    case 'NEWER_VERSION':
+      return 'Diese Sicherung stammt aus einer neueren Version der App. Bitte die App online neu starten, damit sie sich aktualisiert. Es wurde nichts verändert.';
+    case 'DAMAGED':
+      return 'Diese Sicherung ist beschädigt und kann nicht eingespielt werden. Es wurde nichts verändert.';
+  }
+}
+
 /** Verständliche deutsche Meldung für die UI. */
 export function describeAppError(e: AppError): string {
   switch (e.code) {
@@ -58,6 +74,10 @@ export function describeAppError(e: AppError): string {
       return `Das Spiel kann so nicht gestartet werden: ${e.reason}`;
     case 'INVALID_SETTINGS':
       return `Die Einstellung wurde nicht gespeichert: ${e.reason}`;
+    case 'INVALID_BACKUP':
+      return describeBackupError(e.reason);
+    case 'NOTHING_TO_BACK_UP':
+      return 'Es gibt noch nichts zu sichern.';
     case 'INVALID_PLAYER_NAME':
       return describePlayerNameError(e.reason);
   }

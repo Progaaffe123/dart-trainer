@@ -10,6 +10,7 @@ interface HomeScreenProps {
   onCricket: () => void;
   onPlayers: () => void;
   onSettings: () => void;
+  onBackup: () => void;
   onResume: (matchId: string) => void;
   onResumeGame: (gameId: string) => void;
 }
@@ -26,6 +27,7 @@ export function HomeScreen({
   onCricket,
   onPlayers,
   onSettings,
+  onBackup,
   onResume,
   onResumeGame,
 }: HomeScreenProps) {
@@ -117,6 +119,9 @@ export function HomeScreen({
         </button>
         <button type="button" className="btn" onClick={onSettings}>
           Einstellungen
+        </button>
+        <button type="button" className="btn" onClick={onBackup}>
+          Sicherung
         </button>
       </div>
     </main>

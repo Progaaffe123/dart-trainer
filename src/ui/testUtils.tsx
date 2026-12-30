@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import { BackupService } from '../app/backupService';
 import { MatchService } from '../app/matchService';
 import { GameService } from '../app/gameService';
 import { createInMemoryStore, type InMemoryStore } from '../app/inMemoryRepositories';
@@ -17,12 +18,11 @@ export function renderWithServices(ui: ReactElement, store: InMemoryStore = crea
   const gameService = new GameService(store.games, seededRng(1), clock, idGen);
   const playerService = new PlayerService(store.players, clock, idGen);
   const settingsService = new SettingsService(store.settings);
+  const backupService = new BackupService(store.backup, clock);
+  const services = { matchService, gameService, playerService, settingsService, backupService };
   return {
     store,
-    matchService,
-    gameService,
-    playerService,
-    settingsService,
-    ...render(<ServicesProvider services={{ matchService, gameService, playerService, settingsService }}>{ui}</ServicesProvider>),
+    ...services,
+    ...render(<ServicesProvider services={services}>{ui}</ServicesProvider>),
   };
 }
