@@ -8,17 +8,23 @@ import { StatsLinkContext } from './statsLink';
  */
 export function StatsHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ current: ReactNode } | null>(null);
-  const scrollBefore = useRef(0);
+  const before = useRef<{ scroll: number; focus: Element | null }>({ scroll: 0, focus: null });
   const isOpen = shown !== null;
 
   const open = useCallback((current: ReactNode = null) => {
-    scrollBefore.current = document.documentElement.scrollTop;
+    before.current = { scroll: document.documentElement.scrollTop, focus: document.activeElement };
     setShown({ current });
   }, []);
   const link = useMemo(() => ({ open, isOpen }), [open, isOpen]);
 
   useLayoutEffect(() => {
-    document.documentElement.scrollTop = isOpen ? 0 : scrollBefore.current;
+    if (isOpen) {
+      document.documentElement.scrollTop = 0;
+      return;
+    }
+    const { scroll, focus } = before.current;
+    if (focus instanceof HTMLElement) focus.focus({ preventScroll: true });
+    document.documentElement.scrollTop = scroll;
   }, [isOpen]);
 
   return (

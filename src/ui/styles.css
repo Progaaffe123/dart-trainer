@@ -474,6 +474,15 @@ body:has(.app-screen:not([hidden]) .play) {
   min-width: 0;
 }
 
+/* Höchstens zwei Zeilen: Die Leiste darf nie höher werden als ihre Tasten, sonst fehlt den Karten der Platz. */
+.play__status > p {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .play__info {
   margin: 0;
   font-weight: 600;
@@ -1272,6 +1281,10 @@ body:has(.app-screen:not([hidden]) .play) {
 }
 
 /* Statistik ------------------------------------------------------------------------------------- */
+
+.stats-title {
+  outline: none;
+}
 
 .board {
   display: block;

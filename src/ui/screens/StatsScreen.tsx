@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { describeAppError } from '../../app/appError';
 import type { Player } from '../../app/ports';
 import type { HitFilter, PlayerOverview } from '../../app/statsService';
@@ -193,12 +193,21 @@ interface StatsScreenProps {
 
 export function StatsScreen({ current = null, onBack }: StatsScreenProps) {
   const [scope, setScope] = useState<'current' | 'all'>(current === null ? 'all' : 'current');
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // Der Bildschirm wechselt: Screenreader und Tastatur beginnen bei der Überschrift.
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+
   return (
     <main className="screen">
       <button type="button" className="btn btn--small" onClick={onBack}>
         ← Zurück
       </button>
-      <h1>Statistik</h1>
+      <h1 ref={heading} tabIndex={-1} className="stats-title">
+        Statistik
+      </h1>
       {current !== null && (
         <Choice
           legend="Umfang"

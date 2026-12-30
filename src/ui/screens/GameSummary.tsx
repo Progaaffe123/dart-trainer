@@ -113,6 +113,7 @@ export function GameSummary(props: GameSummaryProps) {
         <button
           type="button"
           className="btn btn--wide"
+          disabled={disabled}
           onClick={() => {
             stats.open(<HitPanel participants={hits} />);
           }}

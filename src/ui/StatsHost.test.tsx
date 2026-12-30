@@ -106,6 +106,91 @@ describe('Statistik von überall', () => {
     expect(await thrown()).toBe(4);
   });
 
+  it('auch der Cricket-Bot wartet', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const store = await storeWithAndy();
+    const service = new GameService(store.games, seededRng(1), () => new Date(0), () => 'g1');
+    await service.start({ type: 'cricket' }, [BOT, ANDY]);
+    renderWithServices(
+      <StatsHost>
+        <GamePlayScreen gameId="g1" onAgain={noop} onNew={noop} onHome={noop} />
+      </StatsHost>,
+      store,
+    );
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const thrown = async () => {
+      const r = await store.games.get('g1');
+      return r.ok ? r.value.game.darts.length : -1;
+    };
+    await wait(0);
+    act(() => {
+      button('Statistik').click();
+    });
+    await wait(5 * BOT_DELAY_MS);
+    expect(await thrown()).toBe(0);
+    act(() => {
+      button('← Zurück').click();
+    });
+    await wait(BOT_DELAY_MS);
+    expect(await thrown()).toBe(1);
+  });
+
+  it('die Pause nach einem Bot-Checkout wartet ebenfalls, damit man ihn danach noch sieht', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await setupMatch([BOT], '');
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const checkedOut = () => screen.queryByText('Bot hat ausgecheckt!');
+    await wait(0);
+    for (let i = 0; i < 300 && checkedOut() === null; i += 1) await wait(BOT_DELAY_MS);
+    expect(checkedOut()).toBeInTheDocument();
+    act(() => {
+      button('Statistik').click();
+    });
+    await wait(3 * CHECKOUT_HOLD_MS);
+    act(() => {
+      button('← Zurück').click();
+    });
+    expect(checkedOut()).toBeInTheDocument();
+    await wait(CHECKOUT_HOLD_MS);
+    expect(screen.getByText('Bot gewinnt!')).toBeInTheDocument();
+  });
+
+  it('setzt den Fokus auf die Statistik und danach zurück auf die Taste im Spiel', async () => {
+    const user = userEvent.setup();
+    await setupMatch([ANDY], 'T20');
+    await user.click(await screen.findByRole('button', { name: 'Statistik' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Statistik' })).toHaveFocus();
+    await user.click(button('← Zurück'));
+    expect(button('Statistik')).toHaveFocus();
+  });
+
+  it('springt nach dem Schließen an die vorige Stelle der Seite', async () => {
+    const user = userEvent.setup();
+    await setupMatch([ANDY], 'T20 T20 T20 T20 S20 S1 D20');
+    await screen.findByText('Andy gewinnt!');
+    document.documentElement.scrollTop = 420;
+    await user.click(button('Statistik'));
+    expect(document.documentElement.scrollTop).toBe(0);
+    await user.click(button('← Zurück'));
+    expect(document.documentElement.scrollTop).toBe(420);
+  });
+
+  it('ist in der Zusammenfassung gesperrt, solange gespeichert wird', async () => {
+    const user = userEvent.setup();
+    const store = await setupMatch([ANDY], 'T20 T20 T20 T20 S20 S1 D20');
+    await screen.findByText('Andy gewinnt!');
+    const real = store.matches.save.bind(store.matches);
+    const pending: { save: () => void } = { save: noop };
+    store.matches.save = async (m) => {
+      await new Promise<void>((resolve) => (pending.save = resolve));
+      return real(m);
+    };
+    await user.click(button('Letzten Wurf zurücknehmen'));
+    expect(button('Statistik')).toBeDisabled();
+    pending.save();
+    expect(await screen.findByLabelText('Andy Rest')).toHaveTextContent('40');
+  });
+
   it('ist nach dem Spiel auch aus der Zusammenfassung erreichbar', async () => {
     const user = userEvent.setup();
     await setupMatch([ANDY], 'T20 T20 T20 T20 S20 S1 D20');
@@ -139,6 +224,9 @@ describe('Statistik von überall', () => {
     await screen.findByText('Andy gewinnt!');
     await user.click(button('Statistik'));
     await user.click(screen.getByRole('radio', { name: 'Unbekannter Spieler' }));
+    const groups = [...document.querySelectorAll<HTMLInputElement>('input[type=radio]')].map((r) => r.name);
+    // Zusammenfassung darunter, Umfang und Spieler der Statistik: drei getrennte Gruppen.
+    expect(new Set(groups).size).toBe(3);
     await user.click(button('← Zurück'));
     const hits = within(screen.getByRole('region', { name: 'Treffer' }));
     expect(hits.getByRole('radio', { name: 'Andy' })).toBeChecked();

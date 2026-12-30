@@ -29,6 +29,7 @@ export function SummaryScreen({ view, hits, disabled, onUndo, onNewGame, onHome 
         <button
           type="button"
           className="btn btn--wide"
+          disabled={disabled}
           onClick={() => {
             stats.open(
               <>
