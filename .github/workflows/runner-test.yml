@@ -1,0 +1,15 @@
+# Vorübergehend: prüft, ob GitHub Läufe dieses Repos überhaupt startet. Wird nicht zusammengeführt.
+name: Runner-Test
+on:
+  push:
+    branches: [claude/project-thread-98j173]
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - run: echo ok
