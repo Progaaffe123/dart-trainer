@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Game } from '../core/games/game';
 import { ds } from '../core/games/testDarts';
-import { gameHits, hitView, matchHits, share } from './hitView';
+import { gameHits, hitNotes, hitView, matchHits, share } from './hitView';
 import type { Player, StoredGame, StoredMatch } from './ports';
 
 const PLAYERS: Player[] = [{ id: 'andy', name: 'Andy', createdAt: '1' }];
@@ -20,7 +21,7 @@ describe('share', () => {
 });
 
 describe('hitView', () => {
-  const view = hitView({ darts: ds('T20 T20 S20 BULL 0'), unrecorded: 3 }, false);
+  const view = hitView({ darts: ds('T20 T20 S20 BULL 0'), unrecorded: 3 });
 
   it('zeigt je Zahl die Treffer und den Anteil an allen Darts', () => {
     expect(view.rows).toEqual([
@@ -43,7 +44,7 @@ describe('hitView', () => {
   });
 
   it('kommt ohne Darts aus', () => {
-    const empty = hitView({ darts: [], unrecorded: 0 }, false);
+    const empty = hitView({ darts: [], unrecorded: 0 });
     expect(empty.rows).toEqual([]);
     expect(empty.fields.every((f) => f.level === 0)).toBe(true);
   });
@@ -70,6 +71,27 @@ describe('matchHits und gameHits', () => {
       ['Andy', 3],
       ['Bot', 1],
     ]);
+  });
+
+  it('unterscheidet Teilnehmer mit gleichem Namen', () => {
+    const bot = { kind: 'bot', name: 'Bot', skill: { targetAverage: 50 } } as const;
+    const stored: StoredGame = {
+      ...TIMES,
+      schemaVersion: 1,
+      participants: [{ kind: 'human', playerId: 'andy' }, bot, bot],
+      game: { config: { type: 'cricket' }, playerCount: 3, darts: [] },
+      eventOrigins: [],
+    };
+    expect(gameHits(stored, PLAYERS).map((h) => h.name)).toEqual(['Andy', 'Bot 1', 'Bot 2']);
+  });
+
+  it.each<[Game['config'], boolean]>([
+    [{ type: 'aroundTheClock', field: 'triple' }, true],
+    [{ type: 'checkIn', target: 16, attempts: 10 }, true],
+    [{ type: 'cricket' }, true],
+    [{ type: 'scoring', target: 20, visits: 5 }, false],
+  ])('merkt sich bei %j, ob „Daneben“ nur das Ziel meint: %s', (config, expected) => {
+    expect(hitNotes([{ config, playerCount: 1, darts: ds('0') }]).missesAreTargetOnly).toBe(expected);
   });
 
   it('weist bei Around the Clock mit allen Feldern darauf hin, dass Treffer als Single zählen', () => {

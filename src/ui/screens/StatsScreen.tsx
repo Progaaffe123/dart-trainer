@@ -51,8 +51,9 @@ function Overview({ playerName, overview }: { playerName: string; overview: Play
       </section>
       <section className="stack" aria-label="Trefferquote je Doppel">
         <h2>Trefferquote je Doppel</h2>
+        <p className="hint">Aus Trainings und X01 mit Double-Out, ohne Aufnahmen, die nur als Summe eingegeben wurden.</p>
         {overview.doubles.length === 0 ? (
-          <p className="hint">Noch keine Darts auf Doppel.</p>
+          <p className="hint">Noch keine einzeln eingegebenen Darts auf Doppel.</p>
         ) : (
           <ul className="rates">
             {overview.doubles.map((d) => (

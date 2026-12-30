@@ -23,7 +23,8 @@ eines Legs und, ab zwei Legs, die Werte je Leg.
 
 - Anteil = Treffer im Feld / alle Darts, deren Feld bekannt ist (Fehlwürfe eingeschlossen).
 - Nur als Summe eingegebene Aufnahmen haben keine Felder. Sie fehlen in der Trefferansicht; ihre Darts werden genannt.
-- „Daneben“ bei Übungen mit festem Ziel heißt: Ziel verfehlt. Wo der Dart steckte, ist nicht bekannt.
+- „Daneben“ bei Übungen mit festem Ziel und bei Cricket heißt: Ziel verfehlt. Wo der Dart steckte, ist nicht bekannt;
+  darauf weist die Ansicht hin.
 - Around the Clock mit „Jedes Feld zählt“ speichert Treffer als Single; darauf weist die Ansicht hin.
 - Die Helligkeit ist linear zum meistgetroffenen Feld. Ein getroffenes Feld hebt sich immer von einem leeren ab.
 - Quote je Doppel: Doppel- und Check-in-Training, Around the Clock „Nur Double“ und X01 mit Double-Out. Dort gilt wie bei

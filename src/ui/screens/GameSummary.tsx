@@ -101,7 +101,7 @@ export function GameSummary(props: GameSummaryProps) {
       <p className="hint">{configSummary}</p>
       {cricket ? <CricketResult view={view} /> : <TrainingResult view={view} record={record} />}
       <HitPanel participants={hits} />
-      <button type="button" className="btn btn--primary btn--wide summary__next" disabled={disabled} onClick={onAgain}>
+      <button type="button" className="btn btn--primary btn--wide" disabled={disabled} onClick={onAgain}>
         Nochmal
       </button>
       <button type="button" className="btn btn--wide" onClick={onNew}>

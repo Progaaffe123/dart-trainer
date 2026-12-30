@@ -2,7 +2,7 @@ import { BOARD_ORDER, type Multiplier } from '../core/dart';
 import type { Game } from '../core/games/game';
 import { gameThrows, hitStats, x01Throws, type NumberHits, type ThrownDarts } from '../core/stats/hits';
 import { participantName } from './participants';
-import type { Player, StoredGame, StoredMatch } from './ports';
+import type { Participant, Player, StoredGame, StoredMatch } from './ports';
 
 export interface HitRow {
   label: string;
@@ -26,7 +26,15 @@ export interface BoardField {
   level: number;
 }
 
-export interface HitView {
+/** Was die Eingabe offen lässt; die Anzeige weist darauf hin. */
+export interface HitNotes {
+  /** Enthält Treffer, die nur als „Zahl getroffen“ eingegeben wurden und als Single zählen. */
+  singlesAssumed: boolean;
+  /** Enthält Spiele, in denen „Daneben“ nur heißt: Ziel oder Cricket-Zahl verfehlt. */
+  missesAreTargetOnly: boolean;
+}
+
+export interface HitView extends HitNotes {
   darts: number;
   /** Darts aus Summeneingaben; sie fehlen in allen anderen Zahlen. */
   unrecorded: number;
@@ -34,8 +42,6 @@ export interface HitView {
   /** Getroffene Zahlen, häufigste zuerst. */
   rows: HitRow[];
   fields: BoardField[];
-  /** Enthält Treffer, die nur als „Zahl getroffen“ eingegeben wurden und als Single zählen. */
-  singlesAssumed: boolean;
 }
 
 export interface ParticipantHits {
@@ -68,12 +74,14 @@ function fieldHits(hits: NumberHits | undefined, multiplier: Multiplier): number
   return { 1: hits.single, 2: hits.double, 3: hits.triple }[multiplier];
 }
 
-export function hitView(throws: ThrownDarts, singlesAssumed: boolean): HitView {
+const NO_NOTES: HitNotes = { singlesAssumed: false, missesAreTargetOnly: false };
+
+export function hitView(throws: ThrownDarts, notes: HitNotes = NO_NOTES): HitView {
   const { darts, misses, unrecorded, highest, numbers } = hitStats(throws);
   return {
     darts,
     unrecorded,
-    singlesAssumed,
+    ...notes,
     misses: { count: misses, share: share(misses, darts) },
     rows: numbers.map(({ number, single, double, triple, total }) => ({
       label: number === BULL ? 'Bull' : String(number),
@@ -103,23 +111,35 @@ export function hitView(throws: ThrownDarts, singlesAssumed: boolean): HitView {
   };
 }
 
-/** Wird hier nur „Getroffen“ eingegeben, obwohl jedes Feld der Zahl zählt? */
-export function assumesSingles({ config }: Game): boolean {
-  return config.type === 'aroundTheClock' && config.field === 'any';
+export function hitNotes(games: readonly Game[]): HitNotes {
+  return {
+    singlesAssumed: games.some(({ config }) => config.type === 'aroundTheClock' && config.field === 'any'),
+    missesAreTargetOnly: games.some(({ config }) => config.type !== 'scoring'),
+  };
+}
+
+/** Namen der Teilnehmer; gleiche (z. B. zwei Bots derselben Stärke) werden nummeriert. */
+function distinctNames(participants: readonly Participant[], players: readonly Player[]): string[] {
+  const names = participants.map((p) => participantName(p, players));
+  return names.map((name, i) =>
+    names.filter((n) => n === name).length === 1
+      ? name
+      : `${name} ${String(names.slice(0, i + 1).filter((n) => n === name).length)}`,
+  );
 }
 
 export function matchHits(stored: StoredMatch, players: readonly Player[]): ParticipantHits[] {
   const throws = x01Throws(stored.match);
-  return stored.participants.map((p, i) => ({
-    name: participantName(p, players),
-    view: hitView(throws[i] ?? { darts: [], unrecorded: 0 }, false),
+  return distinctNames(stored.participants, players).map((name, i) => ({
+    name,
+    view: hitView(throws[i] ?? { darts: [], unrecorded: 0 }),
   }));
 }
 
 export function gameHits(stored: StoredGame, players: readonly Player[]): ParticipantHits[] {
   const throws = gameThrows(stored.game);
-  return stored.participants.map((p, i) => ({
-    name: participantName(p, players),
-    view: hitView(throws[i] ?? { darts: [], unrecorded: 0 }, assumesSingles(stored.game)),
+  return distinctNames(stored.participants, players).map((name, i) => ({
+    name,
+    view: hitView(throws[i] ?? { darts: [], unrecorded: 0 }, hitNotes([stored.game])),
   }));
 }

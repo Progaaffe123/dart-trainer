@@ -33,6 +33,19 @@ describe('TrendChart', () => {
     expect(screen.getByRole('status')).toHaveTextContent('3.12.: 60.0');
   });
 
+  it('zeichnet den Gesamtwert auch, wenn alle gezeigten Spiele besser sind', () => {
+    const { container } = render(<TrendChart title="3-Dart-Ø" trend={{ overall: 30, points: POINTS }} format={format} />);
+    const y = Number(container.querySelector('.trend__mean')?.getAttribute('y1'));
+    expect(y).toBeGreaterThan(20);
+    expect(y).toBeLessThanOrEqual(140);
+    expect(screen.getByText(/niedrigster 40.0/)).toBeInTheDocument();
+  });
+
+  it('nennt alle Werte auch ohne Antippen für Screenreader', () => {
+    render(<TrendChart title="3-Dart-Ø" trend={{ overall: 50, points: POINTS }} format={format} />);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1.12.: 40.0', '2.12.: 50.0', '3.12.: 60.0']);
+  });
+
   it('braucht für eine Kurve zwei Spiele', () => {
     render(<TrendChart title="3-Dart-Ø" trend={{ overall: 40, points: POINTS.slice(0, 1) }} format={format} />);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();

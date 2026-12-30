@@ -1234,13 +1234,6 @@ body:has(.play) {
 
 /* Statistik ------------------------------------------------------------------------------------- */
 
-/* „Nochmal“ und „Neues Spiel“ bleiben erreichbar, auch wenn die Statistik darüber lang ist. */
-.summary__next {
-  position: sticky;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  box-shadow: 0 0 0 6px var(--bg);
-}
-
 .board {
   display: block;
   width: 100%;
@@ -1301,6 +1294,7 @@ body:has(.play) {
 }
 
 .trend {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;

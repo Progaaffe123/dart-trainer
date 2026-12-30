@@ -48,7 +48,6 @@ test('Treffer nach dem Spiel und in der Statistik, auch nach dem Neuladen', asyn
   for (const v of VIEWPORTS) {
     await page.setViewportSize({ width: v.width, height: v.height });
     await expectNoOverflow(page);
-    await expect(page.getByRole('button', { name: 'Neues Spiel' })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: `test-results/treffer-${v.name}.png`, fullPage: true });
   }
 

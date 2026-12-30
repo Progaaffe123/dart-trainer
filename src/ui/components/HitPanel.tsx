@@ -88,6 +88,12 @@ export function HitPanel({ participants }: { participants: readonly ParticipantH
         </>
       )}
       {view.unrecorded > 0 && <p className="hint">{describeUnrecorded(view.unrecorded)}</p>}
+      {view.missesAreTargetOnly && view.misses.count > 0 && (
+        <p className="hint">
+          Bei Cricket und Übungen mit festem Ziel heißt „Daneben“ nur: Ziel verfehlt. Der Dart kann in einem anderen Feld
+          stecken.
+        </p>
+      )}
       {view.singlesAssumed && (
         <p className="hint">Bei Around the Clock mit „Jedes Feld zählt“ zählt jeder Treffer als Single.</p>
       )}

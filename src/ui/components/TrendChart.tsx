@@ -20,8 +20,10 @@ export function TrendChart({ title, trend: { overall, points }, format }: TrendC
   const [chosen, setChosen] = useState<number | null>(null);
   const last = points.length - 1;
   const values = points.map((p) => p.value);
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min;
+  // Der Gesamtwert gehört mit in die Skala: Sonst fehlt seine Linie gerade dann, wenn alle Spiele besser waren.
+  const scale = overall === null ? values : [...values, overall];
+  const min = Math.min(...scale);
+  const span = Math.max(...scale) - min;
   const x = (i: number) => PAD.left + (i / last) * (WIDTH - PAD.left - PAD.right);
   // Gleiche Werte liegen als Linie in der Mitte.
   const y = (value: number) =>
@@ -60,18 +62,25 @@ export function TrendChart({ title, trend: { overall, points }, format }: TrendC
             onPointerDown={choose}
             onPointerMove={choose}
           >
-            {overall !== null && overall >= min && overall <= min + span && (
+            {overall !== null && (
               <line className="trend__mean" x1={PAD.left} x2={WIDTH - PAD.right} y1={y(overall)} y2={y(overall)} />
             )}
             <line className="trend__cursor" x1={x(shownIndex)} x2={x(shownIndex)} y1={PAD.top} y2={HEIGHT - PAD.bottom} />
             <polyline className="trend__line" points={points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')} />
             <circle className="trend__dot" cx={x(shownIndex)} cy={y(shown.value)} r={5} />
           </svg>
+          <ul className="sr-only">
+            {points.map((p, i) => (
+              <li key={i}>
+                {shortDate(p.date)}: {format(p.value)}
+              </li>
+            ))}
+          </ul>
           <p className="hits__field" role="status">
             {shortDate(shown.date)}: {format(shown.value)}
           </p>
           <p className="hint">
-            Höchster Wert {format(min + span)}, niedrigster {format(min)}. Die letzten {points.length} Spiele, links das älteste. Gestrichelt: dein Gesamtwert.
+            Höchster Wert {format(Math.max(...values))}, niedrigster {format(Math.min(...values))}. Die letzten {points.length} Spiele, links das älteste. Gestrichelt: dein Gesamtwert.
           </p>
         </>
       )}

@@ -5,8 +5,8 @@ import { hitView } from '../../app/hitView';
 import { ds } from '../../core/games/testDarts';
 import { HitPanel } from './HitPanel';
 
-const ANDY = { name: 'Andy', view: hitView({ darts: ds('T20 T20 S20 BULL 0'), unrecorded: 0 }, false) };
-const BEA = { name: 'Bea', view: hitView({ darts: ds('S5'), unrecorded: 0 }, false) };
+const ANDY = { name: 'Andy', view: hitView({ darts: ds('T20 T20 S20 BULL 0'), unrecorded: 0 }) };
+const BEA = { name: 'Bea', view: hitView({ darts: ds('S5'), unrecorded: 0 }) };
 
 function field(container: HTMLElement, id: string): Element {
   const found = container.querySelector(`[data-field="${id}"]`);
@@ -60,17 +60,18 @@ describe('HitPanel', () => {
   });
 
   it('nennt Darts, deren Feld nicht bekannt ist, und die Annahme bei „Jedes Feld zählt“', () => {
-    const view = hitView({ darts: ds('S1'), unrecorded: 6 }, true);
+    const view = hitView({ darts: ds('S1 0'), unrecorded: 6 }, { singlesAssumed: true, missesAreTargetOnly: true });
     render(<HitPanel participants={[{ name: 'Andy', view }]} />);
     expect(screen.getByText(/6 Darts aus Summeneingaben fehlen hier/)).toBeInTheDocument();
     expect(screen.getByText(/zählt jeder Treffer als Single/)).toBeInTheDocument();
+    expect(screen.getByText(/heißt „Daneben“ nur: Ziel verfehlt/)).toBeInTheDocument();
   });
 
   it('erklärt eine leere Ansicht', () => {
-    const { rerender } = render(<HitPanel participants={[{ name: 'Andy', view: hitView({ darts: [], unrecorded: 0 }, false) }]} />);
+    const { rerender } = render(<HitPanel participants={[{ name: 'Andy', view: hitView({ darts: [], unrecorded: 0 }) }]} />);
     expect(screen.getByText('Noch keine Darts.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    rerender(<HitPanel participants={[{ name: 'Andy', view: hitView({ darts: [], unrecorded: 3 }, false) }]} />);
+    rerender(<HitPanel participants={[{ name: 'Andy', view: hitView({ darts: [], unrecorded: 3 }) }]} />);
     expect(screen.getByText(/3 Darts aus Summeneingaben fehlen hier/)).toBeInTheDocument();
   });
 });

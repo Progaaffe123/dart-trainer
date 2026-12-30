@@ -140,6 +140,16 @@ describe('StatsService', () => {
     ]);
   });
 
+  it('zählt Siege mit Single-Out nicht zur Checkout-Quote: Dort gibt es keine Versuche auf Doppel', async () => {
+    const single = storedMatch(2, thrown(WIN));
+    const o = await overview([
+      storedMatch(1, thrown('T20 T20 T20 T20 S20 S1 0 0 0 D20')),
+      { ...single, match: { ...single.match, config: { ...single.match.config, outMode: 'single' } } },
+    ]);
+    expect(o.checkoutRate.overall).toBe(0.25);
+    expect(o.checkoutRate.points).toHaveLength(1);
+  });
+
   it('begrenzt den Verlauf auf die letzten Spiele, der Gesamtwert zählt alle', async () => {
     const matches = Array.from({ length: TREND_GAMES + 1 }, (_, i) => storedMatch(i + 1, thrown(WIN)));
     const o = await overview(matches);

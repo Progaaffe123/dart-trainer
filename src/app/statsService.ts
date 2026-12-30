@@ -7,7 +7,7 @@ import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchSta
 import { computeState } from '../core/x01/match';
 import type { AppError } from './appError';
 import { doubleName, formatResult, gameTitle, summarizeGameConfig, type LabelledValue } from './gameView';
-import { assumesSingles, hitView, share, type HitView } from './hitView';
+import { hitNotes, hitView, share, type HitView } from './hitView';
 import type { GameRepository, MatchRepository, Participant, StoredGame, StoredMatch } from './ports';
 
 /** So viele der letzten Spiele zeigt ein Verlauf. */
@@ -97,14 +97,16 @@ function matchRows(matches: readonly Played<StoredMatch>[]): MatchRow[] {
 function trends(rows: readonly MatchRow[]): Pick<PlayerOverview, 'average' | 'checkoutRate'> {
   const all = rows.map((r) => r.stats);
   const darts = sum(all, (s) => s.dartsThrown);
-  const attempts = sum(all, (s) => s.checkoutAttempts);
+  // Mit Single-Out gibt es Checkouts ohne Versuche auf Doppel; sie gehören nicht in die Quote.
+  const attempted = all.filter((s) => s.checkoutRate !== null);
+  const attempts = sum(attempted, (s) => s.checkoutAttempts);
   return {
     average: {
       overall: darts === 0 ? null : (sum(all, (s) => s.pointsScored) / darts) * 3,
       points: rows.map(({ date, stats }) => ({ date, value: stats.threeDartAverage })).slice(-TREND_GAMES),
     },
     checkoutRate: {
-      overall: attempts === 0 ? null : sum(all, (s) => s.checkoutHits) / attempts,
+      overall: attempts === 0 ? null : sum(attempted, (s) => s.checkoutHits) / attempts,
       points: rows
         .flatMap(({ date, stats }) => (stats.checkoutRate === null ? [] : [{ date, value: stats.checkoutRate }]))
         .slice(-TREND_GAMES),
@@ -181,7 +183,7 @@ export class StatsService {
     const rows = matchRows(matches);
     const x01 = matches.map(x01Darts);
     const other = games.map(gameDarts);
-    const singlesAssumed = training.some(({ stored }) => assumesSingles(stored.game));
+    const notes = (list: readonly Played<StoredGame>[]) => hitNotes(list.map(({ stored }) => stored.game));
     const tallies = mergeTallies([
       ...matches.flatMap(({ stored, player }) => x01DoubleTallies(stored.match, player)),
       ...games.flatMap(({ stored }) => gameDoubleTallies(stored.game)),
@@ -190,10 +192,10 @@ export class StatsService {
     return ok({
       games: matches.length + games.length,
       hits: {
-        all: hitView(mergeThrows([...x01, ...other]), singlesAssumed),
-        x01: hitView(mergeThrows(x01), false),
-        cricket: hitView(mergeThrows(cricket.map(gameDarts)), false),
-        training: hitView(mergeThrows(training.map(gameDarts)), singlesAssumed),
+        all: hitView(mergeThrows([...x01, ...other]), notes(games)),
+        x01: hitView(mergeThrows(x01)),
+        cricket: hitView(mergeThrows(cricket.map(gameDarts)), notes(cricket)),
+        training: hitView(mergeThrows(training.map(gameDarts)), notes(training)),
       },
       ...trends(rows),
       bests: bests(rows),

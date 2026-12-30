@@ -102,7 +102,7 @@ export function SummaryScreen({ view, hits, disabled, onUndo, onNewGame, onHome 
         </section>
       )}
       <HitPanel participants={hits} />
-      <button type="button" className="btn btn--primary btn--wide summary__next" onClick={onNewGame}>
+      <button type="button" className="btn btn--primary btn--wide" onClick={onNewGame}>
         Neues Spiel
       </button>
       <button type="button" className="btn btn--wide" onClick={onHome}>

@@ -68,6 +68,25 @@ describe('StatsScreen', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('zeigt beim Wechsel nie die Werte des vorigen Spielers, auch bei später Antwort', async () => {
+    const { user, statsService } = renderStats(await filledStore());
+    await screen.findByText('2 beendete Spiele');
+    const real = statsService.overview.bind(statsService);
+    const answer: { bea: () => void } = { bea: () => undefined };
+    vi.spyOn(statsService, 'overview').mockImplementation(async (id) => {
+      if (id === 'bea') await new Promise<void>((resolve) => (answer.bea = resolve));
+      return real(id);
+    });
+    await user.click(screen.getByRole('radio', { name: 'Bea' }));
+    expect(screen.queryByText('2 beendete Spiele')).not.toBeInTheDocument();
+    expect(screen.getByText('Lädt …')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Andy' }));
+    expect(await screen.findByText('2 beendete Spiele')).toBeInTheDocument();
+    answer.bea();
+    await expect(screen.findByText(/Noch keine beendeten Spiele/, {}, { timeout: 100 })).rejects.toThrow();
+    expect(screen.getByText('2 beendete Spiele')).toBeInTheDocument();
+  });
+
   it('führt ohne Spieler nicht in eine leere Seite', async () => {
     const { user, onBack } = renderStats(createInMemoryStore());
     expect(await screen.findByText(/Noch keine Spieler/)).toBeInTheDocument();

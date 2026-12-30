@@ -31,6 +31,20 @@ describe('x01DoubleTallies', () => {
     expect(x01DoubleTallies(match('T20 T20 T20 T20 S11 BULL'), 0)).toEqual([{ number: 25, hits: 1, darts: 1 }]);
   });
 
+  it('zählt einen überworfenen Dart als Versuch und beginnt danach beim alten Rest', () => {
+    // Rest 40: S20, dann überworfen mit T20 (Rest 20). Nächste Aufnahme wieder ab 40.
+    expect(x01DoubleTallies(match('T20 T20 T20 T20 S20 S1 S20 T20 D20'), 0)).toEqual([
+      { number: 10, hits: 0, darts: 1 },
+      { number: 20, hits: 1, darts: 2 },
+    ]);
+  });
+
+  it('zählt vor dem Double-In keine Versuche', () => {
+    const doubleIn = match('T20 T20 T20 S20 D20 T20');
+    const config = { ...doubleIn.config, inMode: 'double' as const };
+    expect(x01DoubleTallies({ ...doubleIn, config }, 0)).toEqual([]);
+  });
+
   it('trennt die Spieler', () => {
     const both = match('T20 T20 T20 T20 T20 T20 T20 S20 S1 T20 S20 S1 D20', 'double', 2);
     expect(x01DoubleTallies(both, 0)).toEqual([{ number: 20, hits: 1, darts: 1 }]);
