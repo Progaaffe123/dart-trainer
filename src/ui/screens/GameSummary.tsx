@@ -43,6 +43,19 @@ function TrainingResult({ view, record }: { view: TrainingView; record: RecordSt
           ))}
         </tbody>
       </table>
+      {view.breakdown.length > 0 && (
+        <section className="breakdown" aria-label="Treffer je Doppel">
+          <h2>Treffer je Doppel</h2>
+          <dl className="breakdown__list">
+            {view.breakdown.map((v) => (
+              <div key={v.label}>
+                <dt>{v.label}</dt>
+                <dd aria-label={`${v.label}: ${v.value}`}>{v.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </>
   );
 }

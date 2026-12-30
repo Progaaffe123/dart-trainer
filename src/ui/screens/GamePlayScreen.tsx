@@ -170,9 +170,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
         </div>
       </section>
       <section className="play__pad" aria-label="Eingabe">
-        {view.type === 'aroundTheClock' ? (
-          <AttemptPad disabled={locked} onAttempt={attempt} onUndo={undo} undoDisabled={undoDisabled} />
-        ) : (
+        {view.type === 'cricket' || view.type === 'scoring' ? (
           <DartPad
             disabled={locked}
             onDart={throwDart}
@@ -180,6 +178,8 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
             undoDisabled={undoDisabled}
             {...(view.type === 'cricket' ? { numbers: CRICKET_NUMBERS } : {})}
           />
+        ) : (
+          <AttemptPad disabled={locked} onAttempt={attempt} onUndo={undo} undoDisabled={undoDisabled} />
         )}
       </section>
       {confirmingAbort && (

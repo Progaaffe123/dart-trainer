@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addGameDart, gameState, newGame, replayGame, type Game, type GameConfig } from './game';
+import { MISS } from '../dart';
+import { DOUBLES_IN_ORDER } from './doubles';
+import { addGameDart, attemptTarget, gameState, newGame, replayGame, type Game, type GameConfig } from './game';
 import { d, ds } from './testDarts';
 
 const CLOCK: GameConfig = { type: 'aroundTheClock', field: 'any' };
 const SCORING: GameConfig = { type: 'scoring', target: 20, visits: 5 };
 const CRICKET: GameConfig = { type: 'cricket' };
+const DOUBLES: GameConfig = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER };
+const CHECK_IN: GameConfig = { type: 'checkIn', target: 16, attempts: 10 };
 
 function game(config: GameConfig, players: number, darts = ''): Game {
   const r = replayGame(config, players, ds(darts));
@@ -16,6 +20,9 @@ describe('newGame', () => {
   it.each<[GameConfig, number]>([
     [CLOCK, 1],
     [SCORING, 1],
+    [DOUBLES, 1],
+    [{ ...DOUBLES, order: 'random', sequence: [...DOUBLES_IN_ORDER].reverse() }, 1],
+    [CHECK_IN, 1],
     [CRICKET, 2],
     [CRICKET, 4],
   ])('erlaubt %o mit %i Teilnehmern', (config, players) => {
@@ -26,6 +33,8 @@ describe('newGame', () => {
     [CLOCK, 0],
     [CLOCK, 2],
     [SCORING, 2],
+    [DOUBLES, 2],
+    [CHECK_IN, 2],
     [CRICKET, 1],
     [CRICKET, 5],
     [CRICKET, 2.5],
@@ -39,6 +48,14 @@ describe('newGame', () => {
     ['unbekanntes Spiel', { type: 'shanghai' }],
     ['falsches Feld', { type: 'aroundTheClock', field: 'single' }],
     ['falsches Ziel', { type: 'scoring', target: 1, visits: 10 }],
+    ['Doppel: falsche Dartzahl', { ...DOUBLES, dartsPerDouble: 4 }],
+    ['Doppel: unbekannte Reihenfolge', { ...DOUBLES, order: 'x' }],
+    ['Doppel: Reihenfolge fehlt', { ...DOUBLES, sequence: undefined }],
+    ['Doppel: ein Doppel fehlt', { ...DOUBLES, sequence: DOUBLES_IN_ORDER.slice(1) }],
+    ['Doppel: ein Doppel doppelt', { ...DOUBLES, order: 'random', sequence: [1, ...DOUBLES_IN_ORDER.slice(0, 20)] }],
+    ['Doppel: „der Reihe nach“ mit gemischter Reihenfolge', { ...DOUBLES, sequence: [...DOUBLES_IN_ORDER].reverse() }],
+    ['Check-in: falsches Doppel', { ...CHECK_IN, target: 21 }],
+    ['Check-in: falsche Anzahl Versuche', { ...CHECK_IN, attempts: 7 }],
     ['falsche Anzahl Aufnahmen', { type: 'scoring', target: 20, visits: 7 }],
   ])('lehnt ungültige Regeln ab: %s', (_, config) => {
     expect(newGame(config, 1)).toEqual({ ok: false, error: { code: 'INVALID_CONFIG' } });
@@ -68,7 +85,26 @@ describe('gameState', () => {
   it('liefert den Zustand des jeweiligen Spiels', () => {
     expect(gameState(game(CLOCK, 1, 'S1'))).toMatchObject({ type: 'aroundTheClock', target: 2 });
     expect(gameState(game(SCORING, 1, 'T20'))).toMatchObject({ type: 'scoring', points: 60 });
+    expect(gameState(game(DOUBLES, 1, 'D1'))).toMatchObject({ type: 'doubles', hits: 1 });
+    expect(gameState(game(CHECK_IN, 1, 'D16'))).toMatchObject({ type: 'checkIn', checkIns: 1 });
     expect(gameState(game(CRICKET, 3, '0 0 0'))).toMatchObject({ type: 'cricket', currentPlayer: 1 });
+  });
+});
+
+describe('attemptTarget', () => {
+  it('nennt bei Übungen mit festem Ziel den Dart, der es trifft', () => {
+    expect(attemptTarget(game(CLOCK, 1, 'S1'))).toEqual(d('S2'));
+    expect(attemptTarget(game({ type: 'aroundTheClock', field: 'triple' }, 1))).toEqual(d('T1'));
+    expect(attemptTarget(game(DOUBLES, 1, '0 0 0'))).toEqual(d('D2'));
+    expect(attemptTarget(game(CHECK_IN, 1, 'D16'))).toEqual(d('D16'));
+    expect(attemptTarget(game({ type: 'checkIn', target: 25, attempts: 10 }, 1))).toEqual(d('BULL'));
+  });
+
+  it('ist null ohne festes Ziel und nach dem Ende', () => {
+    expect(attemptTarget(game(SCORING, 1))).toBeNull();
+    expect(attemptTarget(game(CRICKET, 2))).toBeNull();
+    const over = { ...game(DOUBLES, 1), darts: Array.from({ length: 63 }, () => MISS) };
+    expect(attemptTarget(over)).toBeNull();
   });
 });
 

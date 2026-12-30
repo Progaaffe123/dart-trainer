@@ -1,7 +1,15 @@
 import { cricketBotDart } from '../core/cricketBot';
 import { MISS, type Dart } from '../core/dart';
-import { clockHit } from '../core/games/aroundTheClock';
-import { addGameDart, gameState, newGame, type Game, type GameConfig, type TrainingConfig } from '../core/games/game';
+import { shuffledDoubles } from '../core/games/doubles';
+import {
+  addGameDart,
+  attemptTarget,
+  gameState,
+  newGame,
+  type Game,
+  type GameConfig,
+  type TrainingConfig,
+} from '../core/games/game';
 import { bestResult, sameConfig, trainingResult } from '../core/games/record';
 import { err, ok, type Result } from '../core/result';
 import type { Rng } from '../core/rng';
@@ -58,9 +66,10 @@ export class GameService {
     private readonly idGen: () => string,
   ) {}
 
+  /** Beim Doppel-Training „zufällig“ wird die Reihenfolge hier jedes Mal neu ausgelost. */
   start(config: GameConfig, participants: readonly Participant[]): AppResult<StoredGame> {
     return this.serial.run(async () => {
-      const game = newGame(config, participants.length);
+      const game = newGame(this.withDrawnOrder(config), participants.length);
       if (!game.ok) {
         return invalidSetup(
           game.error.code === 'INVALID_PLAYER_COUNT' ? describePlayerCount(config) : 'Die Spielregeln sind ungültig.',
@@ -91,17 +100,16 @@ export class GameService {
   }
 
   /**
-   * Around the Clock: Zielfeld getroffen oder nicht. Die Zielzahl wird erst hier aus dem
-   * gespeicherten Stand bestimmt, damit auch schnell getippte Treffer der richtigen Zahl gelten.
+   * Übungen mit festem Ziel: getroffen oder nicht. Das Ziel wird erst hier aus dem gespeicherten
+   * Stand bestimmt, damit auch schnell getippte Treffer dem richtigen Feld gelten.
    */
   recordAttempt(id: string, hit: boolean): AppResult<StoredGame> {
     return this.humanDart(id, ({ game }) => {
-      const state = gameState(game);
-      if (game.config.type !== 'aroundTheClock' || state.type !== 'aroundTheClock') {
-        return invalidSetup('„Getroffen“ und „Daneben“ gibt es nur bei Around the Clock.');
+      const target = attemptTarget(game);
+      if (target === null) {
+        return invalidSetup('„Getroffen“ und „Daneben“ gibt es nur bei Übungen mit festem Ziel.');
       }
-      if (state.target === null) return err(GAME_ENDED);
-      return ok(hit ? clockHit(state.target, game.config.field) : MISS);
+      return ok(hit ? target : MISS);
     });
   }
 
@@ -163,6 +171,12 @@ export class GameService {
         .filter((n) => n !== null);
       return ok({ best: bestResult(config.type, results), skipped: r.value.skipped.length });
     });
+  }
+
+  private withDrawnOrder(config: GameConfig): GameConfig {
+    return config.type === 'doubles' && config.order === 'random'
+      ? { ...config, sequence: shuffledDoubles(this.rng) }
+      : config;
   }
 
   private humanDart(id: string, dartFor: (stored: StoredGame) => Result<Dart, AppError>): AppResult<StoredGame> {
