@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 interface ChoiceProps<T extends string | number> {
   legend: string;
   name: string;
@@ -7,6 +9,8 @@ interface ChoiceProps<T extends string | number> {
 }
 
 export function Choice<T extends string | number>({ legend, name, options, value, onChange }: ChoiceProps<T>) {
+  // Eindeutig je Auswahl: Gleichnamige Gruppen im Dokument würden sich sonst gegenseitig abwählen.
+  const group = `${name}-${useId()}`;
   return (
     <fieldset className="choice">
       <legend>{legend}</legend>
@@ -15,7 +19,7 @@ export function Choice<T extends string | number>({ legend, name, options, value
           <label key={o.value} className="chip">
             <input
               type="radio"
-              name={name}
+              name={group}
               checked={o.value === value}
               onChange={() => {
                 onChange(o.value);

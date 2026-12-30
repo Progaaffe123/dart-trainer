@@ -16,6 +16,9 @@ Double, Triple, gesamt, Anteil) und die Darts daneben. Antippen eines Feldes nen
 - Trefferquote je Doppel
 - Rekorde der Trainings
 
+**Von überall**: Jeder Bildschirm hat einen Knopf „Statistik“, auch das laufende Spiel. Dort steht zuerst „Dieses Spiel“,
+umschaltbar auf „Alle Spiele“. Der Bildschirm darunter bleibt samt Eingaben bestehen und ist nur verborgen; der Bot wartet.
+
 **Ø bis 100**: beginnt im laufenden Spiel in jedem Leg neu. In der Übersicht stehen der Wert über alle Legs, der höchste
 eines Legs und, ab zwei Legs, die Werte je Leg.
 

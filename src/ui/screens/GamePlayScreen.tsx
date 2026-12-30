@@ -11,10 +11,13 @@ import { AbortDialog } from '../components/AbortDialog';
 import { AttemptPad } from '../components/AttemptPad';
 import { CricketBoard } from '../components/CricketBoard';
 import { DartPad } from '../components/DartPad';
+import { HitPanel } from '../components/HitPanel';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { PlayBanners } from '../components/PlayBanners';
+import { StatsKey } from '../components/StatsKey';
 import { TrainingBoard } from '../components/TrainingBoard';
 import { useServices } from '../services';
+import { useStatsLink } from '../statsLink';
 import { useBotTurn, usePlayQueue } from '../usePlayQueue';
 import { useStartGame } from '../useStartGame';
 import { useTrainingRecord, type RecordQuery } from '../useTrainingRecord';
@@ -40,6 +43,8 @@ function recordQuery(stored: StoredGame | null): RecordQuery | null {
 /** Spielbildschirm für Trainingsspiele und Cricket. */
 export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScreenProps) {
   const { gameService, playerService } = useServices();
+  /** Die Statistik verdeckt das Spiel: Der Bot wartet. */
+  const statsOpen = useStatsLink()?.isOpen === true;
   const [stored, setStored] = useState<StoredGame | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -79,7 +84,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
   const throwBotDart = useCallback(() => {
     submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => gameService.playBotDart(gameId) });
   }, [submit, gameService, gameId]);
-  useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort, stored, throwBotDart);
+  useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort && !statsOpen, stored, throwBotDart);
 
   if (view === null || stored === null) {
     return (
@@ -169,6 +174,10 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
               <p className="hint play__config">{configSummary}</p>
             )}
           </div>
+          <StatsKey
+            disabled={busy || aborting || aborted}
+            current={() => <HitPanel participants={gameHits(stored, players)} />}
+          />
         </div>
       </section>
       <section className="play__pad" aria-label="Eingabe">

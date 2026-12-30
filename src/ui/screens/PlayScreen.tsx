@@ -10,11 +10,15 @@ import { AbortDialog } from '../components/AbortDialog';
 import { DartPad } from '../components/DartPad';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { LoadingScreen } from '../components/LoadingScreen';
+import { HitPanel } from '../components/HitPanel';
+import { MatchValues } from '../components/MatchValues';
 import { PlayBanners } from '../components/PlayBanners';
 import { Scoreboard } from '../components/Scoreboard';
+import { StatsKey } from '../components/StatsKey';
 import { UndoKey } from '../components/UndoKey';
 import { DartCountPrompt, VisitTotalPad, type DartCounts } from '../components/VisitTotalPad';
 import { useServices } from '../services';
+import { useStatsLink } from '../statsLink';
 import { useBotTurn, usePlayQueue } from '../usePlayQueue';
 import { SummaryScreen } from './SummaryScreen';
 
@@ -37,6 +41,8 @@ interface PendingTotal {
 
 export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   const { matchService, playerService, settingsService } = useServices();
+  /** Die Statistik verdeckt das Spiel: Bot und Checkout-Pause warten. */
+  const statsOpen = useStatsLink()?.isOpen === true;
   const [stored, setStored] = useState<StoredMatch | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -88,20 +94,20 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   }, [stored, players, settings, holding]);
 
   useEffect(() => {
-    if (!holding) return;
+    if (!holding || statsOpen) return;
     const timer = setTimeout(() => {
       setHolding(false);
     }, CHECKOUT_HOLD_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [holding]);
+  }, [holding, statsOpen]);
 
   const throwBotDart = useCallback(() => {
     submit({ kind: 'bot', name: 'Bot-Wurf', label: 'Der Bot-Wurf', run: () => matchService.playBotDart(matchId) });
   }, [submit, matchService, matchId]);
   // Der Bot wartet, bis alle Eingaben gespeichert sind und niemand gerade abbrechen will.
-  useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort, stored, throwBotDart);
+  useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort && !statsOpen, stored, throwBotDart);
 
   if (view === null || stored === null) {
     return (
@@ -248,6 +254,15 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
               <p className="hint play__config">{view.configSummary}</p>
             )}
           </div>
+          <StatsKey
+            disabled={busy || aborting || aborted}
+            current={() => (
+              <>
+                <MatchValues view={view} />
+                <HitPanel participants={matchHits(stored, players)} />
+              </>
+            )}
+          />
           {summeSwitch}
         </div>
       </section>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { isReady, ParticipantPicker, type Entry } from '../components/ParticipantPicker';
+import { TopBar } from '../components/TopBar';
 import { useStartGame } from '../useStartGame';
 
 const MIN_PARTICIPANTS = 2;
@@ -17,9 +18,7 @@ export function CricketSetupScreen({ onBack, onStarted }: CricketSetupScreenProp
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Cricket</h1>
       {error !== null && (
         <ErrorBanner

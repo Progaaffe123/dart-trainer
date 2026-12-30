@@ -1,6 +1,7 @@
 import { describeRecord, formatResult, type CricketPlayerView, type CricketView, type GameView, type TrainingView } from '../../app/gameView';
 import type { ParticipantHits } from '../../app/hitView';
 import { HitPanel } from '../components/HitPanel';
+import { useStatsLink } from '../statsLink';
 import { describeSkipped, type RecordState } from '../useTrainingRecord';
 
 interface GameSummaryProps {
@@ -94,6 +95,7 @@ function CricketResult({ view }: { view: CricketView }) {
 
 export function GameSummary(props: GameSummaryProps) {
   const { view, hits, configSummary, record, disabled, onAgain, onNew, onHome, onUndo } = props;
+  const stats = useStatsLink();
   const cricket = view.type === 'cricket';
   return (
     <section className="summary stack" aria-label="Zusammenfassung">
@@ -107,6 +109,17 @@ export function GameSummary(props: GameSummaryProps) {
       <button type="button" className="btn btn--wide" onClick={onNew}>
         {cricket ? 'Neues Cricket-Spiel' : 'Anderes Training'}
       </button>
+      {stats !== null && (
+        <button
+          type="button"
+          className="btn btn--wide"
+          onClick={() => {
+            stats.open(<HitPanel participants={hits} />);
+          }}
+        >
+          Statistik
+        </button>
+      )}
       <button type="button" className="btn btn--wide" onClick={onHome}>
         Startseite
       </button>

@@ -2,6 +2,7 @@ import { useEffect, useState, type SyntheticEvent } from 'react';
 import type { Player } from '../../app/ports';
 import { describeAppError } from '../../app/appError';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { TopBar } from '../components/TopBar';
 import { useServices } from '../services';
 
 export function PlayersScreen({ onBack }: { onBack: () => void }) {
@@ -41,9 +42,7 @@ export function PlayersScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Spieler</h1>
       {error !== null && (
         <ErrorBanner
