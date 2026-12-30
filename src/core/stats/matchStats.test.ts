@@ -3,7 +3,7 @@ import { createDart, MISS, type Dart, type Multiplier } from '../dart';
 import type { Result } from '../result';
 import type { X01Config } from '../x01/config';
 import { addEvent, computeState, newMatch, type X01Event, type X01Match } from '../x01/match';
-import { computeMatchStats } from './matchStats';
+import { computeMatchStats, legScoringAverage } from './matchStats';
 
 const base: X01Config = {
   startScore: 501,
@@ -62,9 +62,11 @@ describe('computeMatchStats', () => {
       threeDartAverage: 167,
       first9Average: 167,
       scoringAverage: 167,
+      bestLegScoringAverage: 167,
       checkoutAttempts: 1,
       checkoutHits: 1,
       checkoutRate: 1,
+      highestVisit: 180,
       highestFinish: 141,
       bestLegDarts: 9,
       legsWon: 1,
@@ -111,10 +113,12 @@ describe('computeMatchStats', () => {
         threeDartAverage: 0,
         first9Average: null,
         scoringAverage: null,
+        bestLegScoringAverage: null,
         checkoutAttempts: 0,
         checkoutHits: 0,
         checkoutRate: null,
-        highestFinish: null,
+        highestVisit: null,
+      highestFinish: null,
         bestLegDarts: null,
         legsWon: 0,
         count60plus: 0,
@@ -244,5 +248,49 @@ describe('scoringAverage (Ø bis 100: nur Aufnahmen mit Restpunktzahl über 100 
     const s = stats(x301, 2, [total(180)]);
     expect(s[0]?.scoringAverage).toBe(180);
     expect(s[1]?.scoringAverage).toBeNull();
+  });
+});
+
+describe('höchste Aufnahme', () => {
+  const best = (events: X01Event[]): number | null | undefined => {
+    const match = play(base, 1, events);
+    return computeMatchStats(computeState(match), base)[0]?.highestVisit;
+  };
+
+  it('ist ohne abgeschlossene Aufnahme leer', () => {
+    expect(best([])).toBeNull();
+    expect(best(darts('T20'))).toBeNull();
+  });
+
+  it('nimmt Einzeldarts und Summeneingaben, überworfene Aufnahmen zählen nicht', () => {
+    expect(best([...darts('S20', 'S20', 'S20'), total(100)])).toBe(100);
+    expect(best([total(180), total(180), total(100), ...darts('T20')])).toBe(180);
+    // Rest 41 nach vier Aufnahmen; 60 überwirft.
+    expect(best([total(100), total(120), total(120), total(120), ...darts('T20')])).toBe(120);
+  });
+});
+
+describe('Ø bis 100 je Leg', () => {
+  const config: X01Config = { ...base, startScore: 301, legsToWinSet: 2 };
+  // Leg 1: 180, dann ab 121 Rest 81 (zählt), Checkout ab 40 (zählt nicht). Leg 2: 60, 60, 100, ab 81 nicht mehr.
+  const first = darts('T20', 'T20', 'T20', 'T20', 'S20', 'S1', 'D20');
+  const second = [total(60), total(60), total(100)];
+  const both = play(config, 1, [...first, ...second]);
+
+  it('beginnt in jedem Leg neu', () => {
+    const state = computeState(both);
+    expect(legScoringAverage(state, 0, 0, 0)).toBe(130.5);
+    expect(legScoringAverage(state, 0, 0, 1)).toBeCloseTo(220 / 3);
+  });
+
+  it('ist ohne passende Aufnahme leer', () => {
+    const state = computeState(play(config, 1, first));
+    expect(legScoringAverage(state, 0, 0, 1)).toBeNull();
+  });
+
+  it('zählt am Ende zusammen und nennt den höchsten Leg-Wert', () => {
+    const [stats] = computeMatchStats(computeState(both), config);
+    expect(stats?.scoringAverage).toBeCloseTo((481 / 15) * 3);
+    expect(stats?.bestLegScoringAverage).toBe(130.5);
   });
 });

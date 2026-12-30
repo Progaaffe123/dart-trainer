@@ -8,6 +8,7 @@ interface HomeScreenProps {
   onNewGame: () => void;
   onTraining: () => void;
   onCricket: () => void;
+  onStats: () => void;
   onPlayers: () => void;
   onSettings: () => void;
   onBackup: () => void;
@@ -25,6 +26,7 @@ export function HomeScreen({
   onNewGame,
   onTraining,
   onCricket,
+  onStats,
   onPlayers,
   onSettings,
   onBackup,
@@ -113,6 +115,9 @@ export function HomeScreen({
         </button>
         <button type="button" className="btn btn--primary" onClick={onCricket}>
           Cricket
+        </button>
+        <button type="button" className="btn" onClick={onStats}>
+          Statistik
         </button>
         <button type="button" className="btn" onClick={onPlayers}>
           Spieler

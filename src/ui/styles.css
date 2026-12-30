@@ -1231,3 +1231,165 @@ body:has(.play) {
     gap: 4px;
   }
 }
+
+/* Statistik ------------------------------------------------------------------------------------- */
+
+/* „Nochmal“ und „Neues Spiel“ bleiben erreichbar, auch wenn die Statistik darüber lang ist. */
+.summary__next {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  box-shadow: 0 0 0 6px var(--bg);
+}
+
+.board {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board__field {
+  fill: var(--surface-2);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+/* Eine Farbe, je heller desto öfter getroffen; die Deckkraft setzt Dartboard. */
+.board__heat {
+  fill: #7df5b8;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+.board__selected {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.board__number {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.hits__field {
+  margin: 0;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hits__table {
+  font-variant-numeric: tabular-nums;
+}
+
+.hits__table th,
+.hits__table td {
+  padding-inline: 4px;
+}
+
+/* Alle sechs Spalten passen aufs Handy, der Anteil darf nicht abgeschnitten sein. */
+.hits__table thead th {
+  font-size: 0.8rem;
+}
+
+.hits__table td:last-child {
+  white-space: nowrap;
+}
+
+.trend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trend__overall {
+  margin: 0;
+}
+
+.trend__overall strong {
+  font-size: 1.8rem;
+}
+
+.trend__chart {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  background: var(--surface);
+  touch-action: pan-y;
+}
+
+.trend__line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.trend__dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.trend__mean,
+.trend__cursor {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.trend__mean {
+  stroke-dasharray: 4 4;
+}
+
+.trend__cursor {
+  opacity: 0.4;
+}
+
+.rates {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.rates li {
+  display: grid;
+  grid-template-columns: 2.8rem 1fr 4.5rem 3.6rem;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+}
+
+.rates li > :first-child {
+  font-weight: 700;
+  text-align: left;
+}
+
+.rates__track {
+  overflow: hidden;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.rates__bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.rates__count {
+  color: var(--muted);
+}
+
+.rates__rules {
+  display: block;
+  font-size: 0.9rem;
+}

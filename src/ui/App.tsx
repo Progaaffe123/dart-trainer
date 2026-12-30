@@ -8,11 +8,13 @@ import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
+import { StatsScreen } from './screens/StatsScreen';
 import { TrainingScreen, type TrainingChoice } from './screens/TrainingScreen';
 
 type Screen =
   | { name: 'home' }
   | { name: 'players' }
+  | { name: 'stats' }
   | { name: 'settings' }
   | { name: 'backup' }
   | { name: 'setup' }
@@ -68,6 +70,9 @@ function Screens() {
           onTraining={goTraining}
           onCricket={goCricket}
           onResumeGame={playGame}
+          onStats={() => {
+            setScreen({ name: 'stats' });
+          }}
           onPlayers={() => {
             setScreen({ name: 'players' });
           }}
@@ -84,6 +89,8 @@ function Screens() {
       );
     case 'players':
       return <PlayersScreen onBack={goHome} />;
+    case 'stats':
+      return <StatsScreen onBack={goHome} />;
     case 'settings':
       return <SettingsScreen onBack={goHome} />;
     case 'backup':

@@ -431,6 +431,34 @@ describe('buildMatchView', () => {
     expect(v.participants[1]?.scoringAverage).toBe(0);
   });
 
+  it('beginnt den Ø bis 100 in jedem Leg neu und nennt am Ende alle Legs', async () => {
+    const config: X01Config = { ...CONFIG, startScore: 301, legsToWinSet: 2 };
+    const t20 = d(20, 3);
+    const nil = [MISS, MISS, MISS];
+    // Leg 1: Andy 180, 81, Checkout auf D20. Leg 2 beginnt der Bot; Andy wirft 60.
+    const leg1 = [t20, t20, t20, ...nil, t20, d(20, 1), d(1, 1), ...nil, d(20, 2)];
+    const won = (await build([HUMAN, BOT], leg1, config)).stored;
+    expect(buildMatchView(won, PLAYERS).participants[0]?.scoringAverage).toBeNull();
+    // Direkt nach dem Checkout steht noch das beendete Leg da.
+    expect(buildCheckoutView(won, PLAYERS)?.participants[0]?.scoringAverage).toBe(130.5);
+
+    const { stored } = await build([HUMAN, BOT], [...leg1, ...nil, d(20, 1), d(20, 1), d(20, 1)], config);
+    const v = buildMatchView(stored, PLAYERS);
+    expect(v.participants[0]?.scoringAverage).toBe(60);
+    expect(v.legAverages).toEqual([
+      { label: 'Leg 1', averages: [130.5, 0] },
+      { label: 'Leg 2', averages: [60, 0] },
+    ]);
+  });
+
+  it('nennt bei mehreren Sets auch den Satz und läuft vor dem ersten Wurf leer', async () => {
+    const config: X01Config = { ...CONFIG, setsToWinMatch: 2 };
+    const empty = (await build([HUMAN], [], config)).stored;
+    expect(buildMatchView(empty, PLAYERS).legAverages).toEqual([]);
+    const { stored } = await build([HUMAN], [MISS, MISS, MISS], config);
+    expect(buildMatchView(stored, PLAYERS).legAverages).toEqual([{ label: 'Set 1, Leg 1', averages: [0] }]);
+  });
+
   it('berechnet Statistiken je Teilnehmer', async () => {
     const { stored } = await build([HUMAN, BOT], [d(20, 3), d(20, 3), d(20, 3)]);
     const v = buildMatchView(stored, PLAYERS);

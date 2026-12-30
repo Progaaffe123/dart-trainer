@@ -11,6 +11,7 @@ function renderHome(store = createInMemoryStore()) {
     onNewGame: vi.fn(),
     onTraining: vi.fn(),
     onCricket: vi.fn(),
+    onStats: vi.fn(),
     onPlayers: vi.fn(),
     onSettings: vi.fn(),
     onBackup: vi.fn(),
@@ -98,6 +99,12 @@ describe('HomeScreen', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fortsetzen' }));
     expect(onResume).toHaveBeenCalledWith(started.ok ? started.value.id : '');
+  });
+
+  it('öffnet die Statistik', async () => {
+    const { user, onStats } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Statistik' }));
+    expect(onStats).toHaveBeenCalledOnce();
   });
 
   it('öffnet Training und Cricket', async () => {

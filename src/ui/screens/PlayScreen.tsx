@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InputQueue } from '../../app/inputQueue';
 import { describeAppError } from '../../app/appError';
+import { matchHits } from '../../app/hitView';
 import { buildCheckoutView, buildMatchView, isBotCheckout } from '../../app/matchView';
 import type { Player, Settings, StoredMatch } from '../../app/ports';
 import { DEFAULT_SETTINGS, describeSettingsLoadError } from '../../app/settingsService';
@@ -102,7 +103,7 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
   // Der Bot wartet, bis alle Eingaben gespeichert sind und niemand gerade abbrechen will.
   useBotTurn(view?.isBotTurn === true && input.idle && !confirmingAbort, stored, throwBotDart);
 
-  if (view === null) {
+  if (view === null || stored === null) {
     return (
       <LoadingScreen
         error={error}
@@ -151,7 +152,14 @@ export function PlayScreen({ matchId, onNewGame, onHome }: PlayScreenProps) {
     return (
       <main className="screen">
         {banner}
-        <SummaryScreen view={view} disabled={busy} onUndo={undo} onNewGame={onNewGame} onHome={onHome} />
+        <SummaryScreen
+          view={view}
+          hits={matchHits(stored, players)}
+          disabled={busy}
+          onUndo={undo}
+          onNewGame={onNewGame}
+          onHome={onHome}
+        />
       </main>
     );
   }

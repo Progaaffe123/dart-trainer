@@ -10,10 +10,14 @@ export interface PlayerMatchStats {
   first9Average: number | null;
   /** Ø nur über Aufnahmen, die mit mehr als 100 Rest beginnen („Ø bis 100“); `null` ohne solche. Ungerundet. */
   scoringAverage: number | null;
+  /** Höchster „Ø bis 100“ eines einzelnen Legs; `null` ohne solche Aufnahmen. */
+  bestLegScoringAverage: number | null;
   checkoutAttempts: number;
   checkoutHits: number;
   /** Treffer / Versuche; `null` ohne Versuche. */
   checkoutRate: number | null;
+  /** Meiste Punkte einer Aufnahme; überworfene zählen 0. `null` ohne Aufnahmen. */
+  highestVisit: number | null;
   highestFinish: number | null;
   bestLegDarts: number | null;
   legsWon: number;
@@ -80,6 +84,18 @@ function scoringAverage(visits: readonly VisitRecord[]): number | null {
   );
 }
 
+/** „Ø bis 100“ nur aus einem Leg: Er beginnt in jedem Leg neu. `null` ohne Aufnahme über 100 Rest. */
+export function legScoringAverage(state: X01State, player: number, set: number, leg: number): number | null {
+  return scoringAverage(state.visits.filter((v) => v.playerIndex === player && v.set === set && v.leg === leg));
+}
+
+function bestLegScoringAverage(visits: readonly VisitRecord[]): number | null {
+  const perLeg = [...new Set(visits.map(legKey))]
+    .map((leg) => scoringAverage(visits.filter((v) => legKey(v) === leg)))
+    .filter((average) => average !== null);
+  return perLeg.length === 0 ? null : Math.max(...perLeg);
+}
+
 function bestLegDarts(visits: readonly VisitRecord[], state: X01State, player: number): number | null {
   const perLeg = new Map<string, number>();
   for (const v of visits) {
@@ -105,9 +121,11 @@ function playerStats(state: X01State, player: number): PlayerMatchStats {
     threeDartAverage: dartsThrown === 0 ? 0 : average(pointsScored, dartsThrown),
     first9Average: first9(visits),
     scoringAverage: scoringAverage(visits),
+    bestLegScoringAverage: bestLegScoringAverage(visits),
     checkoutAttempts,
     checkoutHits,
     checkoutRate: checkoutAttempts === 0 ? null : checkoutHits / checkoutAttempts,
+    highestVisit: visits.length === 0 ? null : Math.max(...visits.map((v) => v.scored)),
     highestFinish: checkouts.length === 0 ? null : Math.max(...checkouts.map((v) => v.remainingBefore)),
     bestLegDarts: bestLegDarts(visits, state, player),
     legsWon: state.legWinners.filter((w) => w.playerIndex === player).length,
