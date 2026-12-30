@@ -275,6 +275,33 @@ describe('Streumodell', () => {
     });
   });
 
+  it('Profi verfehlt T20 auch in die direkten Nachbarn S1 und S5, öfter als zwei Felder weit', () => {
+    const dist = distribution(d(20, 3), botSkillForLevel('profi').targetAverage, 109);
+    for (const neighbour of ['S1', 'S5']) {
+      expect(share(dist, neighbour), neighbour).toBeGreaterThan(0.01);
+      for (const wide of ['S18', 'S12']) {
+        expect(share(dist, neighbour), `${neighbour} > ${wide}`).toBeGreaterThan(share(dist, wide));
+      }
+    }
+  });
+
+  // Die Anteile beim Zielen auf ein Triple werden aufaddiert; der Rest geht an die direkten Nachbarn.
+  // Summieren sich die übrigen Anteile auf 1 oder mehr, verschwinden S1/S5 – für keinen Average.
+  it('lässt bei jedem Average von 20 bis 110 Platz für den Nachbarn im Single', () => {
+    const rng = seededRng(110);
+    const index20 = BOARD_ORDER.indexOf(20);
+    const left = at(BOARD_ORDER, (index20 + BOARD_ORDER.length - 1) % BOARD_ORDER.length);
+    const right = at(BOARD_ORDER, index20 + 1);
+    for (let average = 20; average <= 110; average += 1) {
+      let neighbours = 0;
+      for (let i = 0; i < 4000; i += 1) {
+        const r = throwAt(d(20, 3), { targetAverage: average }, rng);
+        if (r.kind === 'hit' && r.multiplier === 1 && (r.number === left || r.number === right)) neighbours += 1;
+      }
+      expect(neighbours / 4000, `Ø ${String(average)}`).toBeGreaterThanOrEqual(0.01);
+    }
+  });
+
   // Leicht ist ein Anfänger: kaum Triple, kaum Doppel, viel Streuung über die ganze Scheibe.
   describe('Stufe leicht (Anfänger) auf T20', () => {
     const dist = distribution(d(20, 3), botSkillForLevel('leicht').targetAverage, 101);
@@ -528,6 +555,19 @@ describe('Abwechslung beim Scoren', () => {
     const profi = botSkillForLevel('profi').targetAverage;
     expect(area19(midVisit(d(20, 3)), profi, 35)).toBeGreaterThanOrEqual(0.2);
     expect(area19(midVisit(), profi, 36)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('Schwer weicht wegen einer blockierten T20 seltener aus als Profi', () => {
+    const schwer = area19(midVisit(d(20, 3)), botSkillForLevel('schwer').targetAverage, 38);
+    expect(schwer).toBeGreaterThanOrEqual(0.05);
+    expect(schwer).toBeLessThanOrEqual(0.2);
+    expect(schwer).toBeLessThan(area19(midVisit(d(20, 3)), botSkillForLevel('profi').targetAverage, 38));
+  });
+
+  it.each(['schwer', 'profi'] as const)('%s bleibt nach dem Ausweichen von T20 auf T19 für den Rest der Aufnahme bei T19', (level) => {
+    const targetAverage = botSkillForLevel(level).targetAverage;
+    // Nach T20 und T19 zielt der dritte Dart auf T19; fast alles landet im Bereich der 19.
+    expect(area19(midVisit(d(20, 3), d(19, 3)), targetAverage, 39)).toBeGreaterThanOrEqual(0.85);
   });
 
   it('Leicht wechselt nicht wegen einer blockierten T20', () => {

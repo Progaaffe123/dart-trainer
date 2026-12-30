@@ -193,7 +193,7 @@ const CALIBRATION: readonly (Accuracy & { average: number })[] = [
     wide: 0.04, off: 0.005, scatter: 0.05, block19: 0.1, switch19: 0.24, switch18: 0.08,
   },
   {
-    average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85,
+    average: 80, triple: 0.3, tripleToSingle: 0.59, double: 0.38, bull: 0.15, single: 0.85,
     wide: 0.02, off: 0, scatter: 0.012, block19: 0.3, switch19: 0.08, switch18: 0.03,
   },
   {
@@ -309,13 +309,17 @@ function scoringNumber(first: Dart | undefined, acc: Accuracy, rng: Rng): number
 }
 
 /**
- * Steckt schon ein Dart in T20, weicht der Bot je Dart mit `block19` auf T19 aus. Ohne
- * Wechselneigung (Leicht) wird kein Zufallswert verbraucht.
+ * Steckt schon ein Dart in T20, weicht der Bot je Dart mit `block19` auf T19 aus. Ist er schon
+ * ausgewichen (letzter Dart im Bereich der 19), bleibt er dort. Ohne Wechselneigung (Leicht) wird
+ * kein Zufallswert verbraucht.
  */
 function blockedTo19(visit: readonly Dart[], acc: Accuracy, rng: Rng): boolean {
   if (acc.block19 === 0) return false;
   const inT20 = visit.filter((dart) => dart.kind === 'hit' && dart.number === 20 && dart.multiplier === 3).length;
-  return inT20 > 0 && rng() < Math.min(1, acc.block19 * inT20);
+  if (inT20 === 0) return false;
+  const last = visit[visit.length - 1];
+  if (last?.kind === 'hit' && AREA_19.includes(last.number)) return true;
+  return rng() < Math.min(1, acc.block19 * inT20);
 }
 
 /**
