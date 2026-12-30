@@ -157,15 +157,20 @@ describe('throwAt', () => {
     expect(count(60)).toBeGreaterThan(count(25));
   });
 
-  it('landet bis zu zwei Felder neben der Zahl, bei Leicht auch außerhalb', () => {
+  it('landet meist bis zu zwei Felder neben der Zahl, selten auch irgendwo', () => {
     const rng = seededRng(11);
+    const expected = [-2, -1, 0, 1, 2].map((step) => at(BOARD_ORDER, (step + BOARD_ORDER.length) % BOARD_ORDER.length));
+    let near = 0;
     const seen = new Set<number>();
     for (let i = 0; i < 5000; i += 1) {
       const r = throwAt(d(20, 3), { targetAverage: 40 }, rng);
-      if (r.kind === 'hit') seen.add(r.number);
+      if (r.kind !== 'hit') continue;
+      seen.add(r.number);
+      if (expected.includes(r.number)) near += 1;
     }
-    const expected = [-2, -1, 0, 1, 2].map((step) => at(BOARD_ORDER, (step + BOARD_ORDER.length) % BOARD_ORDER.length));
-    expect([...seen].sort()).toEqual(expected.sort());
+    expect(near / 5000).toBeGreaterThanOrEqual(0.88);
+    expect(expected.every((n) => seen.has(n))).toBe(true);
+    expect(seen.size).toBeGreaterThan(expected.length);
   });
 
   it('streut Bull-Würfe auf Bull, 25 oder Singles', () => {
@@ -231,12 +236,42 @@ describe('Streumodell', () => {
       expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S1'));
       expect(share(dist, 'S20')).toBeGreaterThan(share(dist, 'S5'));
       expect(share(dist, 'T1', 'T5')).toBeLessThan(share(dist, 'T20'));
-      expect(share(dist, 'T20', 'S20', 'S1', 'S5', 'T1', 'T5', 'D20', 'S18', 'S12', 'MISS')).toBeCloseTo(1, 10);
     });
 
     it('verzieht gelegentlich weiter, aber selten', () => {
       expect(share(dist, 'S18', 'S12')).toBeGreaterThan(0);
       expect(share(dist, 'S18', 'S12')).toBeLessThan(0.08);
+    });
+  });
+
+  // Schwer und Profi streuen wie Leicht, nur viel seltener: ab und zu zwei Felder daneben oder
+  // irgendwo (auch eine niedrige Zahl wie die 3), Schwer selten ganz neben die Scheibe.
+  describe.each([
+    { level: 'schwer', far: [0.06, 0.1], off: [0.001, 0.01] },
+    { level: 'profi', far: [0.02, 0.04], off: [0, 0] },
+  ] as const)('Stufe $level streut natürlich', ({ level, far, off }) => {
+    const dist = distribution(d(20, 3), botSkillForLevel(level).targetAverage, 101);
+    const away = 1 - share(dist, 'T20', 'S20', 'D20', 'S1', 'S5', 'T1', 'T5', 'D1', 'D5', 'MISS');
+
+    it('landet im vorgesehenen Anteil zwei und mehr Felder daneben oder irgendwo', () => {
+      expect(away).toBeGreaterThanOrEqual(far[0]);
+      expect(away).toBeLessThanOrEqual(far[1]);
+    });
+
+    it('trifft auch mal eine niedrige Zahl weit weg (S3)', () => {
+      expect(share(dist, 'S3')).toBeGreaterThan(0);
+    });
+
+    it('wirft nur im vorgesehenen Anteil neben die Scheibe', () => {
+      expect(share(dist, 'MISS')).toBeGreaterThanOrEqual(off[0]);
+      expect(share(dist, 'MISS')).toBeLessThanOrEqual(off[1]);
+    });
+
+    it('streut auch beim Aufbau-Single (S16) selten irgendwohin', () => {
+      const setup = distribution(d(16, 1), botSkillForLevel(level).targetAverage, 108);
+      const elsewhere = 1 - share(setup, 'S16', 'T16', 'D16', 'S8', 'S7');
+      expect(elsewhere).toBeGreaterThan(0);
+      expect(elsewhere).toBeLessThan(0.03);
     });
   });
 
@@ -303,7 +338,7 @@ describe('Streumodell', () => {
     });
   });
 
-  it.each([55, 80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
+  it.each([80, 110])('Ø %i: auf ein Triple gibt es nie einen Miss', (average) => {
     for (const number of [20, 19, 3]) {
       expect(share(distribution(d(number, 3), average, 102), 'MISS')).toBe(0);
     }
@@ -326,12 +361,13 @@ describe('Streumodell', () => {
     }
   });
 
-  it('auf ein Doppel: Treffer, Single innen, außerhalb oder Nachbarn', () => {
+  it('auf ein Doppel: fast immer Treffer, Single innen, außerhalb oder Nachbarn', () => {
     const dist = distribution(d(20, 2), 55, 103);
     for (const label of ['D20', 'S20', 'MISS', 'D1', 'D5', 'S1', 'S5']) {
       expect(share(dist, label), label).toBeGreaterThan(0);
     }
-    expect(share(dist, 'D20', 'S20', 'MISS', 'D1', 'D5', 'S1', 'S5')).toBeCloseTo(1, 10);
+    // Der Rest ist die kleine Streuung irgendwohin auf die Scheibe.
+    expect(share(dist, 'D20', 'S20', 'MISS', 'D1', 'D5', 'S1', 'S5')).toBeGreaterThanOrEqual(0.95);
   });
 
   it.each([d(25, 2), d(25, 1)])('auf Bull (%o): nur Bull, 25 oder ein Single', (target) => {
@@ -463,13 +499,40 @@ describe('Abwechslung beim Scoren', () => {
     [7, 19],
     [18, 18],
     [4, 18],
-    [20, 20],
     [1, 20],
     [12, 20],
   ])('bleibt nach einem ersten Dart in der %i beim Ziel T%i', (first, target) => {
     const hit = aimedAt(d(first, first === target ? 3 : 1));
     expect(hit.has(target)).toBe(true);
     expect([19, 18, 20].filter((n) => n !== target && hit.has(n))).toEqual([]);
+  });
+
+  it('bleibt nach einer S20 bei T20', () => {
+    const hit = aimedAt(d(20, 1));
+    expect(hit.has(20)).toBe(true);
+    expect([19, 18].filter((n) => hit.has(n))).toEqual([]);
+  });
+
+  /** Anteil der Darts im Bereich der 19 (19, 3, 7) bei vielen Würfen aus `state`. */
+  const area19 = (state: ReturnType<typeof midVisit>, targetAverage: number, seed: number): number => {
+    const rng = seededRng(seed);
+    let n = 0;
+    for (let i = 0; i < 4000; i += 1) {
+      const dart = botDart(state, 0, CONFIG, { targetAverage }, rng);
+      if (dart.kind === 'hit' && [19, 3, 7].includes(dart.number)) n += 1;
+    }
+    return n / 4000;
+  };
+
+  it('Profi wechselt auf T19, wenn ein Dart in T20 steckt (Gruppe blockiert), sonst selten', () => {
+    const profi = botSkillForLevel('profi').targetAverage;
+    expect(area19(midVisit(d(20, 3)), profi, 35)).toBeGreaterThanOrEqual(0.2);
+    expect(area19(midVisit(), profi, 36)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('Leicht wechselt nicht wegen einer blockierten T20', () => {
+    const leicht = botSkillForLevel('leicht').targetAverage;
+    expect(area19(midVisit(d(20, 3)), leicht, 37)).toBeLessThan(0.1);
   });
 
   it('wirft die Gruppe manchmal an dieselbe falsche Stelle', () => {
@@ -519,6 +582,37 @@ function finishPhase(targetAverage: number, legs: number, seed: number): number[
   }
   return result;
 }
+
+/** Fingerabdruck aller Darts über ganze Legs: ändert sich bei jeder Abweichung im Wurf. */
+function fingerprint(targetAverage: number, legs: number, seed: number): string {
+  const rng = seededRng(seed);
+  let hash = 2166136261;
+  let darts = 0;
+  for (let leg = 0; leg < legs; leg += 1) {
+    let m = must(newMatch(CONFIG, 1));
+    let s = computeState(m);
+    while (s.winner === null) {
+      const dart = botDart(s, 0, CONFIG, { targetAverage }, rng);
+      for (const ch of dartLabel(dart)) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+      const added = addEvent(m, { type: 'dart', dart });
+      if (!added.ok) throw new Error('Event');
+      m = added.value;
+      s = computeState(m);
+      darts += 1;
+    }
+  }
+  return `${String(darts)}:${hash.toString(16)}`;
+}
+
+// Andy ist mit Leicht zufrieden: Leicht (und gespeicherte Werte bis Ø 24) werfen exakt wie bisher.
+describe('Leicht bleibt unverändert', () => {
+  it.each([
+    [24, '2743:5352cb46'],
+    [20, '3772:7a4a20'],
+  ])('Ø %i wirft dieselbe Folge wie bisher', (targetAverage, expected) => {
+    expect(fingerprint(targetAverage, 50, 4711)).toBe(expected);
+  });
+});
 
 describe('Finish-Phase', () => {
   it('Leicht braucht ab der ersten Finish-Möglichkeit im Schnitt mindestens 22 Darts', () => {
