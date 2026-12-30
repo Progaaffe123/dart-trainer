@@ -1,13 +1,23 @@
 import { parseDart, type Dart } from '../dart';
 import { err, ok, type Result } from '../result';
-import { aroundTheClockState, type AroundTheClockConfig, type AroundTheClockState } from './aroundTheClock';
+import { aroundTheClockState, clockHit, type AroundTheClockConfig, type AroundTheClockState } from './aroundTheClock';
+import { CHECK_IN_ATTEMPTS, checkInState, type CheckInConfig, type CheckInState } from './checkIn';
 import { cricketState, type CricketConfig, type CricketState } from './cricket';
+import {
+  DOUBLES_DARTS,
+  DOUBLES_IN_ORDER,
+  doubleOf,
+  doublesState,
+  parseSequence,
+  type DoublesConfig,
+  type DoublesState,
+} from './doubles';
 import { SCORING_TARGETS, SCORING_VISITS, scoringState, type ScoringConfig, type ScoringState } from './scoring';
 
 /** Alle Spiele, die allein aus einer Liste von Darts entstehen (X01 hat zusätzlich Summeneingaben). */
-export type TrainingConfig = AroundTheClockConfig | ScoringConfig;
+export type TrainingConfig = AroundTheClockConfig | DoublesConfig | CheckInConfig | ScoringConfig;
 export type GameConfig = TrainingConfig | CricketConfig;
-export type GameState = AroundTheClockState | ScoringState | CricketState;
+export type GameState = AroundTheClockState | DoublesState | CheckInState | ScoringState | CricketState;
 
 export interface Game {
   readonly config: GameConfig;
@@ -23,6 +33,8 @@ export type GameReplayError = GameConfigError | { code: 'INVALID_DART'; index: n
 
 const PLAYER_LIMITS: Readonly<Record<GameConfig['type'], { min: number; max: number }>> = {
   aroundTheClock: { min: 1, max: 1 },
+  doubles: { min: 1, max: 1 },
+  checkIn: { min: 1, max: 1 },
   scoring: { min: 1, max: 1 },
   cricket: { min: 2, max: 4 },
 };
@@ -30,10 +42,25 @@ const PLAYER_LIMITS: Readonly<Record<GameConfig['type'], { min: number; max: num
 /** Liest Spielregeln aus ungeprüften Daten; `null`, wenn sie ungültig sind. */
 function parseConfig(raw: unknown): GameConfig | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { type, field, target, visits } = raw as Record<string, unknown>;
+  const { type, field, target, visits, order, dartsPerDouble, sequence, attempts } = raw as Record<string, unknown>;
   switch (type) {
     case 'aroundTheClock':
       return field === 'any' || field === 'double' || field === 'triple' ? { type, field } : null;
+    case 'doubles': {
+      if (order !== 'sequence' && order !== 'random') return null;
+      const validDarts = DOUBLES_DARTS.find((n) => n === dartsPerDouble);
+      const validSequence = parseSequence(sequence, order);
+      return validDarts === undefined || validSequence === null
+        ? null
+        : { type, order, dartsPerDouble: validDarts, sequence: validSequence };
+    }
+    case 'checkIn': {
+      const validTarget = DOUBLES_IN_ORDER.find((n) => n === target);
+      const validAttempts = CHECK_IN_ATTEMPTS.find((n) => n === attempts);
+      return validTarget === undefined || validAttempts === undefined
+        ? null
+        : { type, target: validTarget, attempts: validAttempts };
+    }
     case 'scoring': {
       const validTarget = SCORING_TARGETS.find((t) => t === target);
       const validVisits = SCORING_VISITS.find((v) => v === visits);
@@ -62,6 +89,10 @@ function stateOf(config: GameConfig, playerCount: number, darts: readonly Dart[]
   switch (config.type) {
     case 'aroundTheClock':
       return aroundTheClockState(config, darts);
+    case 'doubles':
+      return doublesState(config, darts);
+    case 'checkIn':
+      return checkInState(config, darts);
     case 'scoring':
       return scoringState(config, darts);
     case 'cricket':
@@ -71,6 +102,22 @@ function stateOf(config: GameConfig, playerCount: number, darts: readonly Dart[]
 
 export function gameState(game: Game): GameState {
   return stateOf(game.config, game.playerCount, game.darts);
+}
+
+/**
+ * Der Dart, der das aktuelle Ziel trifft. `null` nach dem Ende und bei Spielen ohne festes Ziel,
+ * bei denen das getroffene Feld selbst eingegeben wird.
+ */
+export function attemptTarget(game: Game): Dart | null {
+  const { config } = game;
+  const state = gameState(game);
+  if (state.over) return null;
+  if (config.type === 'checkIn') return doubleOf(config.target);
+  if (state.type === 'doubles' && state.target !== null) return doubleOf(state.target);
+  if (config.type === 'aroundTheClock' && state.type === 'aroundTheClock' && state.target !== null) {
+    return clockHit(state.target, config.field);
+  }
+  return null;
 }
 
 export function addGameDart(game: Game, dart: Dart): Result<Game, GameOver> {

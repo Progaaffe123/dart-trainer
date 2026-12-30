@@ -7,7 +7,7 @@ interface AttemptPadProps {
   undoDisabled: boolean;
 }
 
-/** Around the Clock: Ziel getroffen oder nicht, ohne die Zahl suchen zu müssen. */
+/** Übungen mit festem Ziel: getroffen oder nicht, ohne das Feld suchen zu müssen. */
 export function AttemptPad({ disabled, onAttempt, onUndo, undoDisabled }: AttemptPadProps) {
   return (
     <div className="attemptpad">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDart, MISS, type Dart, type Multiplier } from '../core/dart';
+import { DOUBLES_IN_ORDER } from '../core/games/doubles';
 import type { GameConfig } from '../core/games/game';
 import { err } from '../core/result';
 import { seededRng } from '../core/rng';
@@ -12,6 +13,8 @@ const BEA: Participant = { kind: 'human', playerId: 'bea' };
 const BOT: Participant = { kind: 'bot', name: 'Bot', skill: { targetAverage: 55 } };
 const CRICKET: GameConfig = { type: 'cricket' };
 const CLOCK: GameConfig = { type: 'aroundTheClock', field: 'any' };
+const DOUBLES: GameConfig = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER };
+const CHECK_IN: GameConfig = { type: 'checkIn', target: 16, attempts: 10 };
 const SCORING: GameConfig = { type: 'scoring', target: 20, visits: 5 };
 
 function hit(number: number, multiplier: Multiplier = 1): Dart {
@@ -76,7 +79,37 @@ describe('GameService.start', () => {
   });
 });
 
+describe('Doppel-Training: Reihenfolge', () => {
+  const sequenceOf = (g: StoredGame) => (g.game.config.type === 'doubles' ? g.game.config.sequence : []);
+
+  it('„zufällig“ lost bei jedem Start neu aus und speichert die Reihenfolge', async () => {
+    const { service, start } = setup();
+    const first = await start({ ...DOUBLES, order: 'random' });
+    const again = await start(first.game.config);
+    expect([...sequenceOf(first)].sort((a, b) => a - b)).toEqual(DOUBLES_IN_ORDER);
+    expect(sequenceOf(first)).not.toEqual(DOUBLES_IN_ORDER);
+    expect(sequenceOf(again)).not.toEqual(sequenceOf(first));
+    expect(await service.load(first.id)).toEqual({ ok: true, value: first });
+  });
+
+  it('„der Reihe nach“ bleibt der Reihe nach', async () => {
+    const { start } = setup();
+    expect(sequenceOf(await start(DOUBLES))).toEqual(DOUBLES_IN_ORDER);
+  });
+});
+
 describe('GameService: werfen', () => {
+  it('Getroffen/Daneben beim Doppel- und Check-in-Training, auch über den Wechsel des Ziels', async () => {
+    const { service, start } = setup();
+    const { id } = await start(DOUBLES);
+    await Promise.all([true, false, true, true].map((hitIt) => service.recordAttempt(id, hitIt)));
+    const doubles = await service.load(id);
+    expect(doubles.ok && doubles.value.game.darts).toEqual([hit(1, 2), MISS, hit(1, 2), hit(2, 2)]);
+    const checkIn = await start(CHECK_IN);
+    const r = await service.recordAttempt(checkIn.id, true);
+    expect(r.ok && r.value.game.darts).toEqual([hit(16, 2)]);
+  });
+
   it('speichert jeden Dart mit Herkunft', async () => {
     const { service, start } = setup();
     const { id } = await start(CRICKET, [ANDY, BEA]);
@@ -129,7 +162,7 @@ describe('GameService: werfen', () => {
     expect(r.ok && r.value.game.darts).toEqual([hit(1, multiplier)]);
   });
 
-  it('Treffer/Daneben gibt es nur bei Around the Clock', async () => {
+  it('Treffer/Daneben gibt es nur bei Übungen mit festem Ziel', async () => {
     const { service, start } = setup();
     const { id } = await start(SCORING);
     expect(await service.recordAttempt(id, true)).toMatchObject({ ok: false, error: { code: 'INVALID_SETUP' } });

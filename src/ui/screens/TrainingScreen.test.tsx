@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MISS } from '../../core/dart';
+import { DOUBLES_IN_ORDER } from '../../core/games/doubles';
 import { err } from '../../core/result';
 import { renderWithServices } from '../testUtils';
 import { TrainingScreen, type TrainingChoice } from './TrainingScreen';
@@ -46,6 +47,72 @@ describe('TrainingScreen', () => {
     const game = await gameService.load('id-1');
     expect(game.ok && game.value.game.config).toEqual({ type: 'scoring', target: 19, visits: 5 });
     expect(game.ok && game.value.participants).toEqual([{ kind: 'human', playerId: 'bea' }]);
+  });
+
+  it('startet das Doppel-Training, der Reihe nach oder ausgelost', async () => {
+    const { user, onStarted, gameService } = await setup([ANDY]);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: 'Doppel-Training' }));
+    expect(screen.getByRole('radio', { name: 'Der Reihe nach' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '3' })).toBeChecked();
+    await user.click(start());
+    const inOrder = await gameService.load('id-1');
+    expect(inOrder.ok && inOrder.value.game.config).toEqual({
+      type: 'doubles',
+      order: 'sequence',
+      dartsPerDouble: 3,
+      sequence: DOUBLES_IN_ORDER,
+    });
+    await user.click(screen.getByRole('radio', { name: 'Zufällig' }));
+    await user.click(screen.getByRole('radio', { name: '6' }));
+    await user.click(start());
+    expect(onStarted).toHaveBeenLastCalledWith('id-2');
+    const drawn = await gameService.load('id-2');
+    expect(drawn.ok && drawn.value.game.config).toMatchObject({ order: 'random', dartsPerDouble: 6 });
+    expect(drawn.ok && drawn.value.game.config).not.toMatchObject({ sequence: DOUBLES_IN_ORDER });
+  });
+
+  it('startet das Check-in-Training mit gewähltem Doppel und Versuchen', async () => {
+    const { user, gameService } = await setup([ANDY]);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: 'Check-in-Training' }));
+    expect(screen.getByRole('radio', { name: 'D20' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '10' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Bull' }));
+    await user.click(screen.getByRole('radio', { name: '20' }));
+    await user.click(start());
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toEqual({ type: 'checkIn', target: 25, attempts: 20 });
+  });
+
+  it('nach einem ausgelosten Training lässt sich „Der Reihe nach“ starten', async () => {
+    const { user, gameService } = await setup([ANDY], createInMemoryStore(), {
+      config: { type: 'doubles', order: 'random', dartsPerDouble: 3, sequence: [...DOUBLES_IN_ORDER].reverse() },
+      playerId: 'andy',
+    });
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: 'Der Reihe nach' }));
+    await user.click(start());
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toMatchObject({ order: 'sequence', sequence: DOUBLES_IN_ORDER });
+  });
+
+  it('sagt bei den Doppel-Übungen, dass bei Bull nur die Mitte zählt', async () => {
+    const { user } = await setup([ANDY]);
+    for (const name of ['Doppel-Training', 'Check-in-Training']) {
+      await user.click(screen.getByRole('radio', { name }));
+      expect(screen.getByText(/Bei Bull zählt nur die Mitte \(50\)\./)).toBeInTheDocument();
+    }
+  });
+
+  it('behält die Regeln einer Übung beim Hin- und Herwechseln', async () => {
+    const { user } = await setup([ANDY], createInMemoryStore(), {
+      config: { type: 'doubles', order: 'random', dartsPerDouble: 9, sequence: DOUBLES_IN_ORDER },
+      playerId: 'andy',
+    });
+    await user.click(screen.getByRole('radio', { name: 'Punkte-Training' }));
+    await user.click(screen.getByRole('radio', { name: 'Doppel-Training' }));
+    for (const name of ['Zufällig', '9']) expect(screen.getByRole('radio', { name })).toBeChecked();
   });
 
   it('zeigt den Rekord zu den gewählten Regeln', async () => {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createDart, MISS, type Dart, type Multiplier } from '../core/dart';
+import { DOUBLES_IN_ORDER } from '../core/games/doubles';
 import type { GameConfig } from '../core/games/game';
 import { storedGame } from '../testing/repositoryContract';
-import { buildGameView, describeRecord, gameTitle, summarizeGameConfig } from './gameView';
+import { buildGameView, describeRecord, formatResult, gameTitle, summarizeGameConfig } from './gameView';
 import type { Participant } from './ports';
 
 const players = [{ id: 'p1', name: 'Andy', createdAt: '' }];
@@ -14,6 +15,9 @@ function hit(number: number, multiplier: Multiplier = 1): Dart {
   if (!r.ok) throw new Error('Testaufbau');
   return r.value;
 }
+
+const DOUBLES: GameConfig = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER };
+const CHECK_IN: GameConfig = { type: 'checkIn', target: 16, attempts: 10 };
 
 function view(config: GameConfig, darts: Dart[], participants: Participant[] = [ANDY]) {
   return buildGameView(
@@ -32,10 +36,95 @@ describe('Titel und Regeln', () => {
     [{ type: 'aroundTheClock', field: 'double' }, 'Around the Clock', 'Nur Double'],
     [{ type: 'aroundTheClock', field: 'triple' }, 'Around the Clock', 'Nur Triple'],
     [{ type: 'scoring', target: 19, visits: 10 }, 'Punkte-Training', 'Triple 19 · 10 Aufnahmen'],
+    [DOUBLES, 'Doppel-Training', 'Der Reihe nach · 3 Darts pro Doppel'],
+    [{ ...DOUBLES, order: 'random', dartsPerDouble: 6 }, 'Doppel-Training', 'Zufällig · 6 Darts pro Doppel'],
+    [CHECK_IN, 'Check-in-Training', 'D16 · 10 Versuche'],
+    [{ ...CHECK_IN, target: 25 }, 'Check-in-Training', 'Bull · 10 Versuche'],
     [{ type: 'cricket' }, 'Cricket', '15 bis 20 und Bull'],
   ])('%o', (config, title, summary) => {
     expect(gameTitle(config.type)).toBe(title);
     expect(summarizeGameConfig(config)).toBe(summary);
+  });
+});
+
+describe('Doppel-Training', () => {
+  it('zeigt das Doppel, den wievielten Dart und die Treffer', () => {
+    const v = view(DOUBLES, [hit(1, 2), MISS, MISS, hit(2, 2)]);
+    expect(v).toMatchObject({ headline: { label: 'Ziel', value: 'D2' }, visit: ['✓'], result: null, breakdown: [] });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Doppel', value: '2/21' },
+      { label: 'Dart', value: '2/3' },
+      { label: 'Treffer', value: '2' },
+      { label: 'Trefferquote', value: '50 %' },
+    ]);
+  });
+
+  it('ohne Darts gibt es keine Quote; Bull heißt „Bull“', () => {
+    const v = view({ ...DOUBLES, order: 'random', sequence: [...DOUBLES_IN_ORDER].reverse() }, []);
+    expect(v).toMatchObject({ headline: { value: 'Bull' } });
+    expect(v.type !== 'cricket' && v.values.at(-1)).toEqual({ label: 'Trefferquote', value: '—' });
+  });
+
+  it('am Ende steht jedes Doppel einzeln', () => {
+    const v = view(DOUBLES, [hit(1, 2), hit(1, 2), ...Array.from({ length: 60 }, () => MISS), hit(25, 2)]);
+    expect(v).toMatchObject({ over: true, result: 3, headline: { label: 'Treffer', value: '3' } });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Treffer', value: '3' },
+      { label: 'Trefferquote', value: '5 %' },
+      { label: 'Darts', value: '63' },
+    ]);
+    const breakdown = v.type === 'cricket' ? [] : v.breakdown;
+    expect(breakdown).toHaveLength(21);
+    expect(breakdown[0]).toEqual({ label: 'D1', value: '2/3' });
+    expect(breakdown[1]).toEqual({ label: 'D2', value: '0/3' });
+    expect(breakdown[20]).toEqual({ label: 'Bull', value: '1/3' });
+  });
+});
+
+describe('Check-in-Training', () => {
+  it('zeigt Doppel, Versuch und Quote der fertigen Versuche', () => {
+    const v = view(CHECK_IN, [hit(16, 2), MISS, MISS, MISS, MISS, hit(16, 2), MISS]);
+    expect(v).toMatchObject({ headline: { label: 'Ziel', value: 'D16' }, visit: ['✗'], result: null, breakdown: [] });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Versuch', value: '4/10' },
+      { label: 'Check-ins', value: '2' },
+      { label: 'Mit dem 1. Dart', value: '1' },
+      { label: 'Quote', value: '67 %' },
+    ]);
+  });
+
+  it('vor dem ersten fertigen Versuch gibt es keine Quote', () => {
+    const v = view(CHECK_IN, [MISS]);
+    expect(v.type !== 'cricket' && v.values.at(-1)).toEqual({ label: 'Quote', value: '—' });
+  });
+
+  it('am Ende zählen alle Versuche', () => {
+    const v = view(CHECK_IN, [...Array.from({ length: 9 }, () => hit(16, 2)), MISS, MISS, MISS]);
+    expect(v).toMatchObject({ over: true, result: 9, headline: { label: 'Check-ins', value: '9' } });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Check-ins', value: '9/10' },
+      { label: 'Mit dem 1. Dart', value: '9' },
+      { label: 'Quote', value: '90 %' },
+      { label: 'Darts', value: '12' },
+    ]);
+  });
+});
+
+describe('Ergebnisse in Worten', () => {
+  it('Einzahl und Mehrzahl', () => {
+    expect(formatResult('doubles', 1)).toBe('1 Treffer');
+    expect(formatResult('checkIn', 1)).toBe('1 Check-in');
+    expect(formatResult('checkIn', 0)).toBe('0 Check-ins');
+    expect(formatResult('scoring', 1)).toBe('1 Punkt');
+  });
+
+  it('Rekord bei Treffern und Check-ins: mehr ist besser', () => {
+    expect(describeRecord('doubles', 12, 9)).toBe('Neuer Rekord! Bisher waren es 9 Treffer.');
+    expect(describeRecord('doubles', 2, 1)).toBe('Neuer Rekord! Bisher war es 1 Treffer.');
+    expect(describeRecord('doubles', 5, 9)).toBe('Dein Rekord bleibt bei 9 Treffern.');
+    expect(describeRecord('checkIn', 5, 9)).toBe('Dein Rekord bleibt bei 9 Check-ins.');
+    expect(describeRecord('checkIn', 0, 1)).toBe('Dein Rekord bleibt bei 1 Check-in.');
+    expect(describeRecord('doubles', 0, 1)).toBe('Dein Rekord bleibt bei 1 Treffer.');
   });
 });
 

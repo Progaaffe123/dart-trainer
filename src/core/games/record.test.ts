@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bestResult, compareToRecord, sameConfig, trainingResult } from './record';
 import { aroundTheClockState } from './aroundTheClock';
+import { checkInState } from './checkIn';
+import { DOUBLES_IN_ORDER, doublesState } from './doubles';
 import { cricketState } from './cricket';
 import { scoringState } from './scoring';
 import { ds } from './testDarts';
@@ -19,6 +21,15 @@ describe('trainingResult', () => {
     const darts = ds(Array.from({ length: 15 }, () => 'S20').join(' '));
     expect(trainingResult(scoringState(config, darts.slice(1)))).toBeNull();
     expect(trainingResult(scoringState(config, darts))).toBe(300);
+  });
+
+  it('Doppel-Training: Treffer; Check-in-Training: Check-ins', () => {
+    const doubles = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER } as const;
+    const sixtyThree = ds(`D1 D1 ${Array.from({ length: 61 }, () => '0').join(' ')}`);
+    expect(trainingResult(doublesState(doubles, sixtyThree))).toBe(2);
+    expect(trainingResult(doublesState(doubles, sixtyThree.slice(0, 62)))).toBeNull();
+    const checkIn = { type: 'checkIn', target: 20, attempts: 10 } as const;
+    expect(trainingResult(checkInState(checkIn, ds(Array.from({ length: 10 }, () => 'D20').join(' '))))).toBe(10);
   });
 
   it('Cricket hat keinen Rekord', () => {
@@ -60,6 +71,16 @@ describe('sameConfig', () => {
     expect(sameConfig(scoring, { ...scoring })).toBe(true);
     expect(sameConfig(scoring, { ...scoring, target: 19 })).toBe(false);
     expect(sameConfig(scoring, { ...scoring, visits: 5 })).toBe(false);
+    const doubles = { type: 'doubles', order: 'random', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER } as const;
+    // Die ausgeloste Reihenfolge ist jedes Mal anders und ändert nichts an der Vergleichbarkeit.
+    expect(sameConfig(doubles, { ...doubles, sequence: [...DOUBLES_IN_ORDER].reverse() })).toBe(true);
+    expect(sameConfig(doubles, { ...doubles, order: 'sequence' })).toBe(false);
+    expect(sameConfig(doubles, { ...doubles, dartsPerDouble: 6 })).toBe(false);
+    const checkIn = { type: 'checkIn', target: 20, attempts: 10 } as const;
+    expect(sameConfig(checkIn, { ...checkIn })).toBe(true);
+    expect(sameConfig(checkIn, { ...checkIn, target: 16 })).toBe(false);
+    expect(sameConfig(checkIn, { ...checkIn, attempts: 20 })).toBe(false);
+    expect(sameConfig(checkIn, doubles)).toBe(false);
     expect(sameConfig(clock, scoring)).toBe(false);
     expect(sameConfig(scoring, clock)).toBe(false);
     expect(sameConfig({ type: 'cricket' }, { type: 'cricket' })).toBe(true);

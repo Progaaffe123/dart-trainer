@@ -16,7 +16,7 @@ Andy sichert alle Daten als eine Datei und spielt sie wieder ein, auf iPhone und
 
 ## Datei
 
-JSON: `format: "andys-darts-backup"`, `formatVersion: 1`, `createdAt`, dazu die Abschnitte `players`, `matches`, `games`, `settings`. Datensätze stehen so in der Datei wie im Speicher und tragen ihre eigene `schemaVersion`; beim Lesen laufen dieselben Prüfungen und Migrationen (`validateStoredMatch`, `validateStoredGame` …). Neue Spielarten in `games` sind dadurch automatisch dabei; für sie genügt eine höhere `formatVersion`, damit ältere App-Versionen zum Aktualisieren auffordern. Eine neue Datenart braucht einen Abschnitt in `DataSet`, `backupFile.ts` und `backupMerge.ts` und eine höhere `formatVersion`.
+JSON: `format: "andys-darts-backup"`, `formatVersion: 2` (seit Doppel- und Check-in-Training; Version 1 bleibt lesbar), `createdAt`, dazu die Abschnitte `players`, `matches`, `games`, `settings`. Datensätze stehen so in der Datei wie im Speicher und tragen ihre eigene `schemaVersion`; beim Lesen laufen dieselben Prüfungen und Migrationen (`validateStoredMatch`, `validateStoredGame` …). Neue Spielarten in `games` sind dadurch automatisch dabei; für sie genügt eine höhere `formatVersion`, damit ältere App-Versionen zum Aktualisieren auffordern. Eine neue Datenart braucht einen Abschnitt in `DataSet`, `backupFile.ts` und `backupMerge.ts` und eine höhere `formatVersion`.
 
 - Kein JSON, fremde Datei, fehlende Abschnitte, neuere `formatVersion`, neuere Datensatzversionen oder unbekannte Abschnitte: ganze Datei abgelehnt, nichts geändert.
 - Einzelne unlesbare Datensätze: werden ausgelassen und vor dem Einspielen gezählt angezeigt, der Rest bleibt rettbar.
