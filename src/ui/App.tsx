@@ -8,13 +8,13 @@ import { PlayScreen } from './screens/PlayScreen';
 import { PlayersScreen } from './screens/PlayersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
-import { StatsScreen } from './screens/StatsScreen';
 import { TrainingScreen, type TrainingChoice } from './screens/TrainingScreen';
+import { StatsHost } from './StatsHost';
+import { useStatsLink } from './statsLink';
 
 type Screen =
   | { name: 'home' }
   | { name: 'players' }
-  | { name: 'stats' }
   | { name: 'settings' }
   | { name: 'backup' }
   | { name: 'setup' }
@@ -35,12 +35,15 @@ export function App({ inMemoryFallback = false }: AppProps) {
   return (
     <>
       {inMemoryFallback && <ErrorBanner message={STORAGE_FALLBACK_MESSAGE} />}
-      <Screens />
+      <StatsHost>
+        <Screens />
+      </StatsHost>
     </>
   );
 }
 
 function Screens() {
+  const stats = useStatsLink();
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
   const goHome = () => {
     setScreen({ name: 'home' });
@@ -71,7 +74,7 @@ function Screens() {
           onCricket={goCricket}
           onResumeGame={playGame}
           onStats={() => {
-            setScreen({ name: 'stats' });
+            stats?.open();
           }}
           onPlayers={() => {
             setScreen({ name: 'players' });
@@ -89,8 +92,6 @@ function Screens() {
       );
     case 'players':
       return <PlayersScreen onBack={goHome} />;
-    case 'stats':
-      return <StatsScreen onBack={goHome} />;
     case 'settings':
       return <SettingsScreen onBack={goHome} />;
     case 'backup':

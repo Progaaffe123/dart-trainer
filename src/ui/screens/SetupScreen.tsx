@@ -5,6 +5,7 @@ import { Choice } from '../components/Choice';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { isReady, ParticipantPicker, type Entry } from '../components/ParticipantPicker';
 import { Stepper } from '../components/Stepper';
+import { TopBar } from '../components/TopBar';
 import { useServices } from '../services';
 
 const START_SCORES = [301, 501, 701] as const;
@@ -54,9 +55,7 @@ export function SetupScreen({ onBack, onStarted }: SetupScreenProps) {
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Neues Spiel</h1>
       {error !== null && (
         <ErrorBanner

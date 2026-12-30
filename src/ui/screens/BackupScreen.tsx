@@ -3,6 +3,7 @@ import { describeAppError } from '../../app/appError';
 import { changesNothing, type MergeSummary } from '../../app/backupMerge';
 import type { BackupPreview } from '../../app/backupService';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { TopBar } from '../components/TopBar';
 import { deliverFile } from '../deliverFile';
 import { useServices } from '../services';
 
@@ -187,9 +188,7 @@ export function BackupScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Sicherung</h1>
       <div ref={messages} className="stack">
         {error !== null && (

@@ -54,6 +54,21 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Hülle um den aktuellen Bildschirm; unter der offenen Statistik ist er verborgen. */
+.app-screen {
+  display: contents;
+}
+
+.app-screen[hidden] {
+  display: none;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .screen {
   max-width: 640px;
   margin: 0 auto;
@@ -294,18 +309,19 @@ input[type='text'] {
 }
 
 #root > .error-banner ~ .screen,
-#root > .error-banner ~ .play {
+#root > .error-banner ~ .app-screen > .screen,
+#root > .error-banner ~ .app-screen > .play {
   padding-top: 8px;
 }
 
 /* Spielbildschirm: füllt genau den sichtbaren Bereich und scrollt nie als Seite. */
-html:has(.play),
-body:has(.play) {
+html:has(.app-screen:not([hidden]) .play),
+body:has(.app-screen:not([hidden]) .play) {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-#root:has(.play) {
+#root:has(.app-screen:not([hidden]) .play) {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -387,6 +403,24 @@ body:has(.play) {
   min-width: 0;
 }
 
+/* Statistik: nur ein Symbol, damit die Leiste auch auf dem kleinen iPhone passt. */
+.play .play__stats {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  width: 44px;
+}
+
+.play__stats svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 3.5;
+}
+
 /* Abbrechen: oben links, weit weg von der Tastatur, zurückhaltend, damit es nicht versehentlich getippt wird. */
 .play .play__abort {
   flex: none;
@@ -438,6 +472,15 @@ body:has(.play) {
 .play__status {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Höchstens zwei Zeilen: Die Leiste darf nie höher werden als ihre Tasten, sonst fehlt den Karten der Platz. */
+.play__status > p {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .play__info {
@@ -932,6 +975,11 @@ body:has(.play) {
     font-size: 1.3rem;
   }
 
+  .play .play__stats {
+    min-height: 52px;
+    width: 60px;
+  }
+
   .play .play__abort {
     min-height: 52px;
     padding: 0 18px;
@@ -1233,6 +1281,10 @@ body:has(.play) {
 }
 
 /* Statistik ------------------------------------------------------------------------------------- */
+
+.stats-title {
+  outline: none;
+}
 
 .board {
   display: block;

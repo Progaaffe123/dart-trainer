@@ -7,6 +7,7 @@ import { Choice } from '../components/Choice';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { PlayerChoice } from '../components/PlayerChoice';
 import { TrainingRules } from '../components/TrainingRules';
+import { TopBar } from '../components/TopBar';
 import { useStartGame } from '../useStartGame';
 import { describeSkipped, useTrainingRecord, type RecordState } from '../useTrainingRecord';
 
@@ -74,9 +75,7 @@ export function TrainingScreen({ initial, onBack, onStarted }: TrainingScreenPro
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Training</h1>
       {error !== null && (
         <ErrorBanner

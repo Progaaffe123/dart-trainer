@@ -62,3 +62,29 @@ test('Treffer nach dem Spiel und in der Statistik, auch nach dem Neuladen', asyn
     await page.screenshot({ path: `test-results/statistik-${v.name}.png`, fullPage: true });
   }
 });
+
+test('Statistik mitten im Spiel: nichts läuft über, danach geht es weiter', async ({ page }) => {
+  await page.goto('/');
+  await tap(page, 'Neues Spiel');
+  await page.getByLabel('Neuer Spieler').fill('Andy');
+  await tap(page, 'Anlegen und hinzufügen');
+  await tap(page, 'Spiel starten');
+  await throwDarts(page, 'T20 20');
+  for (const v of VIEWPORTS) {
+    await page.setViewportSize({ width: v.width, height: v.height });
+    await expectNoOverflow(page);
+    await expect(page.getByRole('button', { name: 'Statistik' })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `test-results/spiel-${v.name}.png` });
+    await tap(page, 'Statistik');
+    await expect(page.getByRole('radio', { name: 'Dieses Spiel' })).toBeChecked();
+    await expectNoOverflow(page);
+    // Die Seite muss hier scrollen können, obwohl das Spiel darunter das Scrollen sperrt.
+    await page.getByText('Anteil an allen 2 Darts.').scrollIntoViewIfNeeded();
+    await expect(page.getByText('Anteil an allen 2 Darts.')).toBeInViewport();
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe('visible');
+    await page.getByRole('button', { name: '← Zurück' }).click();
+    await expect(page.getByLabel('Andy Rest')).toHaveText('421');
+  }
+  await tap(page, '1');
+  await expect(page.getByLabel('Andy Rest')).toHaveText('420');
+});

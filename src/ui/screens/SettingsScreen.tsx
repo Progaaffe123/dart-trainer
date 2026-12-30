@@ -3,6 +3,7 @@ import { describeAppError } from '../../app/appError';
 import { describeSettingsLoadError } from '../../app/settingsService';
 import { PREFERRED_DOUBLE_OPTIONS, type PreferredDouble } from '../../core/checkout';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { TopBar } from '../components/TopBar';
 import { useServices } from '../services';
 
 const BULL = 25;
@@ -51,9 +52,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen">
-      <button type="button" className="btn btn--small" onClick={onBack}>
-        ← Zurück
-      </button>
+      <TopBar onBack={onBack} />
       <h1>Einstellungen</h1>
       {error !== null && (
         <ErrorBanner
