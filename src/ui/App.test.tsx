@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { BackupService } from '../app/backupService';
 import { GameService } from '../app/gameService';
 import { createInMemoryStore } from '../app/inMemoryRepositories';
 import { MatchService } from '../app/matchService';
@@ -18,6 +19,7 @@ function renderApp(props: { inMemoryFallback?: boolean }) {
     gameService: new GameService(store.games, seededRng(1), clock, () => 'id'),
     playerService: new PlayerService(store.players, clock, () => 'id'),
     settingsService: new SettingsService(store.settings),
+    backupService: new BackupService(store.backup, clock),
   };
   return render(
     <ServicesProvider services={services}>
@@ -70,5 +72,16 @@ describe('App Navigation', () => {
     expect(screen.getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '← Zurück' }));
     expect(await screen.findByRole('heading', { name: 'Andys Darts' })).toBeInTheDocument();
+  });
+});
+
+describe('App Navigation zur Sicherung', () => {
+  it('öffnet die Sicherung von der Startseite und führt zurück', async () => {
+    const user = userEvent.setup();
+    renderApp({});
+    await user.click(await screen.findByRole('button', { name: 'Sicherung' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Sicherung' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '← Zurück' }));
+    expect(await screen.findByRole('button', { name: 'Neues Spiel' })).toBeInTheDocument();
   });
 });

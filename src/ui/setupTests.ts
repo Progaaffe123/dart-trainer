@@ -5,3 +5,6 @@ import { afterEach } from 'vitest';
 afterEach(() => {
   cleanup();
 });
+
+// jsdom kennt kein Layout und deshalb kein scrollIntoView.
+Element.prototype.scrollIntoView = () => undefined;

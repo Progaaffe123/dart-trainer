@@ -2,6 +2,7 @@ import { SETTINGS_ID, settingsRecord, validateSettings } from '../app/validateSe
 import { validateStoredGame } from '../app/validateStoredGame';
 import { validatePlayer, validateStoredMatch } from '../app/validateStoredMatch';
 import type {
+  BackupRepository,
   GameRepository,
   MatchRepository,
   Player,
@@ -14,36 +15,21 @@ import type {
 import { err, ok, type Result } from '../core/result';
 import type { Table } from 'dexie';
 import { DartDb, type DbOptions } from './db';
-import { toStorageError } from './errors';
+import { createBackup } from './dexieBackup';
+import { guard, hasKey, validateRows } from './rows';
 
 export interface DexieStore {
   players: PlayerRepository;
   matches: MatchRepository;
   games: GameRepository;
   settings: SettingsRepository;
+  backup: BackupRepository;
   /** Nur für Tests und Diagnose. */
   db: DartDb;
 }
 
-function hasKey(raw: unknown, key: string): raw is Record<string, unknown> {
-  return typeof raw === 'object' && raw !== null && key in raw;
-}
-
 function finishedAtOf(raw: unknown): unknown {
   return hasKey(raw, 'finishedAt') ? raw.finishedAt : undefined;
-}
-
-async function guard<T>(op: () => Promise<Result<T, StorageError>>): Promise<Result<T, StorageError>> {
-  try {
-    return await op();
-  } catch (e) {
-    return err(toStorageError(e));
-  }
-}
-
-function idOf(raw: unknown): string {
-  if (!hasKey(raw, 'id')) return '?';
-  return typeof raw.id === 'string' || typeof raw.id === 'number' ? String(raw.id) : '?';
 }
 
 interface GameRecord {
@@ -79,17 +65,6 @@ function createRecords<T extends GameRecord>(
   table: Table<unknown, string>,
   validate: (raw: unknown, idHint?: string) => Result<T, StorageError>,
 ) {
-  /** Validiert alle Zeilen; unladbare werden übersprungen und gemeldet, nie fatal. */
-  const validateEach = (rows: readonly unknown[]): { records: T[]; skipped: SkippedRecord[] } => {
-    const records: T[] = [];
-    const skipped: SkippedRecord[] = [];
-    for (const row of rows) {
-      const v = validate(row);
-      if (v.ok) records.push(v.value);
-      else skipped.push({ id: idOf(row), message: v.error.message });
-    }
-    return { records, skipped };
-  };
   return {
     save: (record: T) =>
       guard(async () => {
@@ -108,7 +83,7 @@ function createRecords<T extends GameRecord>(
       }),
     unfinished: async (): Promise<{ latest: T | null; skipped: SkippedRecord[] }> => {
       const rows = (await table.toArray()).filter((r) => typeof finishedAtOf(r) !== 'string');
-      const { records, skipped } = validateEach(rows);
+      const { records, skipped } = validateRows(rows, validate);
       const latest = records
         .filter((r) => r.abortedAt === null)
         .reduce<T | null>((best, r) => (best === null || r.updatedAt > best.updatedAt ? r : best), null);
@@ -116,7 +91,7 @@ function createRecords<T extends GameRecord>(
     },
     finished: async (): Promise<{ list: T[]; skipped: SkippedRecord[] }> => {
       const rows = (await table.toArray()).filter((r) => finishedAtOf(r) !== null);
-      const { records, skipped } = validateEach(rows);
+      const { records, skipped } = validateRows(rows, validate);
       const byFinished = (r: T): string => r.finishedAt ?? '';
       return { list: records.sort((a, b) => byFinished(b).localeCompare(byFinished(a))), skipped };
     },
@@ -185,6 +160,7 @@ export function createDexieStore(options: DbOptions = {}): DexieStore {
     matches: createMatches(db),
     games: createGames(db),
     settings: createSettings(db),
+    backup: createBackup(db),
     db,
   };
 }
