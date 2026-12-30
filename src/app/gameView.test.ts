@@ -169,6 +169,14 @@ describe('121er-Leiter', () => {
     ]);
   });
 
+  it('sagt bis zum nächsten Dart, warum der Rest gesprungen ist', () => {
+    const toForty = [hit(20, 3), hit(1), hit(20)];
+    expect(view(LADDER, toForty)).toMatchObject({ visitEnd: null });
+    expect(view(LADDER, [...toForty, hit(20, 3)])).toMatchObject({ visitEnd: 'Bust', headline: { value: '40' } });
+    expect(view(LADDER, [...toForty, hit(20, 2)])).toMatchObject({ visitEnd: 'Gecheckt!', headline: { value: '122' } });
+    expect(view(LADDER, [...toForty, hit(20, 3), MISS])).toMatchObject({ visitEnd: null });
+  });
+
   it('nennt nach dem ersten Versuch die Quote', () => {
     expect(values(view(LADDER, [...CHECK_121, ...NINE])).at(-1)).toEqual({ label: 'Gecheckt', value: '1 (50 %)' });
   });
@@ -227,9 +235,15 @@ describe('Ergebnisse in Worten', () => {
     expect(describeRecord('bobs27', 0, null)).toBe('Dein erstes Ergebnis mit diesen Regeln.');
   });
 
-  it('die Leiter nennt das Finish', () => {
-    expect(formatResult('ladder', 124)).toBe('124 Punkte');
-    expect(describeRecord('ladder', 124, 122)).toBe('Neuer Rekord! Bisher waren es 122 Punkte.');
+  it('die Leiter nennt das Finish statt Punkten', () => {
+    expect(formatResult('ladder', 124)).toBe('124er-Finish');
+    expect(formatResult('ladder', 0)).toBe('Kein Checkout');
+    expect(describeRecord('ladder', 124, 122)).toBe('Neuer Rekord! Bisher war es ein 122er-Finish.');
+    expect(describeRecord('ladder', 121, 0)).toBe('Neuer Rekord! Bisher hattest du noch keinen Checkout.');
+    expect(describeRecord('ladder', 122, 122)).toBe('Rekord eingestellt: 122er-Finish.');
+    expect(describeRecord('ladder', 0, 122)).toBe('Dein Rekord bleibt ein 122er-Finish.');
+    expect(describeRecord('ladder', 0, 0)).toBe('Auch diesmal kein Checkout.');
+    expect(describeRecord('ladder', 0, null)).toBe('Dein erstes Ergebnis mit diesen Regeln.');
   });
 
   it('Rekord bei Treffern und Check-ins: mehr ist besser', () => {

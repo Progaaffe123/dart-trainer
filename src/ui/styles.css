@@ -1118,6 +1118,14 @@ body:has(.app-screen:not([hidden]) .play) {
   color: var(--muted);
 }
 
+.training__end {
+  color: var(--accent);
+}
+
+.training__end--bust {
+  color: #ff8d95;
+}
+
 .training__headline {
   font-size: clamp(3rem, 11dvh, 9rem);
   font-weight: 800;

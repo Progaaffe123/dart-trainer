@@ -203,7 +203,7 @@ describe('StatsService', () => {
       ],
     );
     expect(o.records).toEqual([
-      { title: '121er-Leiter', rules: '5 Versuche', result: '121 Punkte' },
+      { title: '121er-Leiter', rules: '5 Versuche', result: '121er-Finish' },
       { title: "Bob's 27", rules: 'D1 bis D20 und Bull', result: '0 Punkte' },
     ]);
     expect(o.hits.training.darts).toBe(54);

@@ -17,6 +17,8 @@ vorhandenen Trainings.
 - 5, 10 oder 20 Versuche. Der erste beginnt bei 121, jeder hat neun Darts (drei Aufnahmen), Double-Out.
 - Gecheckt: nächster Versuch einen Punkt höher. Nicht gecheckt: einen Punkt tiefer, aber nie unter 121.
 - Überworfen wie bei X01: Die Aufnahme ist vorbei und zählt, der Rest ist wieder der vom Anfang der Aufnahme.
+  „Bust“ oder „Gecheckt!“ steht bis zum nächsten Dart da; zu schnell getippte weitere Darts zählen nicht und werden
+  gemeldet.
 - Ergebnis: höchstes gechecktes Finish, 0 ohne Checkout. Rekord: das höchste, je Anzahl Versuche.
 - Eingabe: Zahlentastatur wie bei X01, mit Checkout-Vorschlag (Lieblingsdoppel aus den Einstellungen).
 

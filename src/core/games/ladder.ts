@@ -38,6 +38,8 @@ export interface LadderState {
   /** Darts der zuletzt begonnenen Aufnahme; eine fertige bleibt stehen, bis der nächste Dart fliegt. */
   currentVisit: Dart[];
   visits: LadderVisit[];
+  /** Endete die gezeigte Aufnahme mit Bust oder Checkout? `null`, solange sie läuft, und nach drei normalen Darts. */
+  visitEnd: 'bust' | 'checkout' | null;
   over: boolean;
 }
 
@@ -49,6 +51,7 @@ export function ladderState(config: LadderConfig, darts: readonly Dart[]): Ladde
   let roundsPlayed = 0;
   let best: number | null = null;
   let running: LadderVisit | null = null;
+  let visitEnd: LadderState['visitEnd'] = null;
   const visits: LadderVisit[] = [];
 
   for (const dart of darts) {
@@ -61,8 +64,9 @@ export function ladderState(config: LadderConfig, darts: readonly Dart[]): Ladde
 
     const checkout = remaining === 0 && isDouble(dart);
     const bust = !checkout && remaining < 2;
+    visitEnd = checkout ? 'checkout' : bust ? 'bust' : null;
     if (bust) remaining = running.remainingBefore;
-    if (!checkout && !bust && running.darts.length < DARTS_PER_VISIT) continue;
+    if (visitEnd === null && running.darts.length < DARTS_PER_VISIT) continue;
 
     running = null;
     if (!checkout && visit < LADDER_VISITS_PER_ROUND) {
@@ -94,6 +98,7 @@ export function ladderState(config: LadderConfig, darts: readonly Dart[]): Ladde
     dartsThrown: darts.length,
     currentVisit: visits.at(-1)?.darts ?? [],
     visits,
+    visitEnd,
     over: roundsPlayed >= config.rounds,
   };
 }

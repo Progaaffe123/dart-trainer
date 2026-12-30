@@ -222,10 +222,27 @@ describe('121er-Leiter spielen', () => {
     await waitFor(() => { expect(value('Rest')).toHaveTextContent('28'); });
     expect(screen.getByLabelText('Vorschlag')).toHaveTextContent('D14');
     await throwDarts(user, ['D14']);
-    expect(await screen.findByText('121 Punkte')).toBeInTheDocument();
+    expect(await screen.findByText('121er-Finish')).toBeInTheDocument();
     const hits = within(screen.getByRole('table', { name: 'Treffer je Zahl' }));
     expect(hits.getByRole('row', { name: /^20 0 0 1 1/ })).toBeInTheDocument();
     expect(screen.queryByText(/heißt „Daneben“ nur/)).not.toBeInTheDocument();
+  });
+
+  it('zeigt einen Bust an und meldet zu schnell getippte Darts danach', async () => {
+    const { user } = await setup(LADDER);
+    await throwDarts(user, ['T20', 'S1', 'S20']);
+    await waitFor(() => { expect(value('Rest')).toHaveTextContent('40'); });
+    await user.click(key('Triple'));
+    act(() => {
+      key('20').click();
+      key('20').click();
+    });
+    expect(await screen.findByText('Bust')).toBeInTheDocument();
+    expect(screen.getByText(/1 Eingabe wurde nicht gezählt \(T20\): Die Aufnahme war mit Bust/)).toBeInTheDocument();
+    expect(value('Rest')).toHaveTextContent('40');
+    expect(value('Aufnahme')).toHaveTextContent('3/3');
+    await user.click(key('0'));
+    await waitFor(() => { expect(screen.queryByText('Bust')).not.toBeInTheDocument(); });
   });
 
   it('nutzt für den Vorschlag das Lieblingsdoppel aus den Einstellungen', async () => {

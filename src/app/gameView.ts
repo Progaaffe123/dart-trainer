@@ -7,7 +7,7 @@ import { CRICKET_NUMBERS, isClosed, type CricketState } from '../core/games/cric
 import { DOUBLES_IN_ORDER, type DoublesConfig, type DoublesState, type DoubleTally } from '../core/games/doubles';
 import { gameState, type GameConfig } from '../core/games/game';
 import { LADDER_VISITS_PER_ROUND, type LadderConfig, type LadderState } from '../core/games/ladder';
-import { compareToRecord, trainingResult, type TrainingType } from '../core/games/record';
+import { compareToRecord, trainingResult, type RecordComparison, type TrainingType } from '../core/games/record';
 import type { ScoringConfig, ScoringState } from '../core/games/scoring';
 import { DARTS_PER_VISIT } from '../core/games/visits';
 import { participantName } from './participants';
@@ -30,6 +30,8 @@ export interface TrainingView {
   values: LabelledValue[];
   /** Darts der zuletzt begonnenen Aufnahme; bei Übungen mit festem Ziel ✓ und ✗. */
   visit: string[];
+  /** Warum der Rest gesprungen ist, bis zum nächsten Dart. */
+  visitEnd: 'Bust' | 'Gecheckt!' | null;
   /** Checkout-Vorschlag, leer ohne möglichen Checkout; `null` bei Übungen ohne Vorschläge. */
   suggestion: string | null;
   /** Nach dem Doppel-Training und Bob's 27 Treffer je Doppel, sonst leer. */
@@ -93,12 +95,11 @@ export const DOUBLES_ORDER_NAMES: Readonly<Record<DoublesConfig['order'], string
 const POINTS = { one: 'Punkt', many: 'Punkte', dative: 'Punkten' };
 
 /** Einheit in Einzahl, Mehrzahl und Mehrzahl im Dativ („bei 5 Treffern“). */
-const RESULT_UNITS: Readonly<Record<TrainingType, { one: string; many: string; dative: string }>> = {
+const RESULT_UNITS: Readonly<Record<Exclude<TrainingType, 'ladder'>, { one: string; many: string; dative: string }>> = {
   aroundTheClock: { one: 'Dart', many: 'Darts', dative: 'Darts' },
   doubles: { one: 'Treffer', many: 'Treffer', dative: 'Treffern' },
   checkIn: { one: 'Check-in', many: 'Check-ins', dative: 'Check-ins' },
   bobs27: POINTS,
-  ladder: POINTS,
   scoring: POINTS,
 };
 
@@ -130,10 +131,21 @@ export function summarizeGameConfig(config: GameConfig): string {
   }
 }
 
-/** Ergebnis mit Einheit, z. B. „45 Darts“ oder „550 Punkte“. */
+/** Ergebnis mit Einheit, z. B. „45 Darts“, „550 Punkte“ oder „122er-Finish“. */
 export function formatResult(type: TrainingType, result: number): string {
+  if (type === 'ladder') return result === 0 ? 'Kein Checkout' : `${String(result)}er-Finish`;
   const { one, many } = RESULT_UNITS[type];
   return `${String(result)} ${result === 1 ? one : many}`;
+}
+
+function describeLadderRecord(comparison: RecordComparison, old: string, record: number): string {
+  if (comparison === 'better') {
+    return record === 0
+      ? 'Neuer Rekord! Bisher hattest du noch keinen Checkout.'
+      : `Neuer Rekord! Bisher war es ein ${old}.`;
+  }
+  if (record === 0) return 'Auch diesmal kein Checkout.';
+  return comparison === 'equal' ? `Rekord eingestellt: ${old}.` : `Dein Rekord bleibt ein ${old}.`;
 }
 
 /** Einordnung eines Ergebnisses gegenüber dem bisherigen Rekord (`null` = noch keiner). */
@@ -145,6 +157,7 @@ export function describeRecord(type: TrainingType, result: number, record: numbe
   }
   const old = formatResult(type, record);
   const comparison = compareToRecord(type, result, record);
+  if (type === 'ladder') return describeLadderRecord(comparison, old, record);
   if (comparison === 'better') return `Neuer Rekord! Bisher ${record === 1 ? 'war' : 'waren'} es ${old}.`;
   // Noch einmal gar nichts zu treffen ist kein eingestellter Rekord.
   if (comparison === 'equal' && result !== 0) return `Rekord eingestellt: ${old}.`;
@@ -170,7 +183,7 @@ function visitLabel(d: Dart): string {
 }
 
 type TrainingDetails = Pick<TrainingView, 'headline' | 'values' | 'visit' | 'breakdown'> &
-  Partial<Pick<TrainingView, 'heading' | 'suggestion'>>;
+  Partial<Pick<TrainingView, 'heading' | 'suggestion' | 'visitEnd'>>;
 
 function hitsPerDouble(tallies: readonly DoubleTally[]): LabelledValue[] {
   return tallies.map((d) => ({ label: doubleName(d.number), value: `${String(d.hits)}/${String(d.darts)}` }));
@@ -264,6 +277,8 @@ function bobs27Details(state: Bobs27State): TrainingDetails {
   };
 }
 
+const LADDER_VISIT_ENDS = { bust: 'Bust', checkout: 'Gecheckt!' } as const;
+
 function ladderSuggestion({ remaining, dartsInVisit }: LadderState, preferredDouble: number | null): string {
   const dartsLeft = (DARTS_PER_VISIT - dartsInVisit) as 1 | 2 | 3;
   return suggestCheckout(remaining, dartsLeft, 'double', preferredDouble)?.map(dartLabel).join(' ') ?? '';
@@ -291,6 +306,7 @@ function ladderDetails(state: LadderState, config: LadderConfig, settings: GameV
   const checkoutRate = roundsPlayed === 0 ? '' : ` (${rate(checkouts, roundsPlayed)})`;
   return {
     headline: { label: 'Rest', value: String(state.remaining) },
+    visitEnd: state.visitEnd === null ? null : LADDER_VISIT_ENDS[state.visitEnd],
     suggestion: ladderSuggestion(state, settings.preferredDouble),
     values: [
       { label: 'Finish', value: String(state.target) },
@@ -372,6 +388,7 @@ export function buildGameView(
     playerName: participant === undefined ? '' : participantName(participant, players),
     heading: 'Geschafft!',
     suggestion: null,
+    visitEnd: null,
     isBotTurn: false as const,
     over: state.over,
     result: trainingResult(state),

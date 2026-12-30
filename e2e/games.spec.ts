@@ -198,7 +198,7 @@ for (const { name, width, height, insets } of VIEWPORTS) {
       };
       await checkFirst();
       for (let i = 0; i < 36; i++) await pad('0').click();
-      await expect(page.getByText('121 Punkte', { exact: true })).toBeVisible();
+      await expect(page.getByText('121er-Finish', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Nochmal' }).click();
       await expect(page.getByLabel('Rekord:')).toHaveText('121');
       await checkFirst();

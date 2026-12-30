@@ -21,6 +21,7 @@ describe('121er-Leiter', () => {
       dartsThrown: 0,
       currentVisit: [],
       visits: [],
+      visitEnd: null,
       over: false,
     });
   });
@@ -69,6 +70,20 @@ describe('121er-Leiter', () => {
     // Nach der ersten Aufnahme bleiben 40; der zweite Dart der zweiten Aufnahme überwirft.
     const state = ladderState(CONFIG, ds(`T20 S1 S20 S20 ${last}`));
     expect(state).toMatchObject({ remaining: 40, visit: 3, dartsInVisit: 0, checkouts: 0 });
+  });
+
+  it('Rest 2 ist nicht überworfen und lässt sich mit D1 checken', () => {
+    // 121 - 81 = 40, dann S20 S18.
+    const two = 'T20 S1 S20 S20 S18';
+    expect(ladderState(CONFIG, ds(two))).toMatchObject({ remaining: 2, visit: 2, dartsInVisit: 2, visitEnd: null });
+    expect(ladderState(CONFIG, ds(`${two} D1`))).toMatchObject({ checkouts: 1, best: 121 });
+  });
+
+  it('sagt bis zum nächsten Dart, ob die Aufnahme mit Bust oder Checkout endete', () => {
+    expect(ladderState(CONFIG, ds('T20 S1 S20')).visitEnd).toBeNull();
+    expect(ladderState(CONFIG, ds('T20 S1 S20 T20')).visitEnd).toBe('bust');
+    expect(ladderState(CONFIG, ds('T20 S1 S20 T20 S1')).visitEnd).toBeNull();
+    expect(ladderState(CONFIG, ds('T20 S1 S20 D20')).visitEnd).toBe('checkout');
   });
 
   it('auch die letzte Aufnahme kann überworfen werden und beendet dann den Versuch', () => {
