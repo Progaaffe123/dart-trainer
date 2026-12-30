@@ -3,7 +3,8 @@ import { describeAppError } from '../../app/appError';
 import { buildGameView, gameTitle, summarizeGameConfig } from '../../app/gameView';
 import { gameHits } from '../../app/hitView';
 import { GameQueue } from '../../app/inputQueue';
-import type { Player, StoredGame } from '../../app/ports';
+import type { Player, Settings, StoredGame } from '../../app/ports';
+import { DEFAULT_SETTINGS, describeSettingsLoadError } from '../../app/settingsService';
 import { dartLabel, type Dart } from '../../core/dart';
 import { CRICKET_NUMBERS } from '../../core/games/cricket';
 import type { GameConfig } from '../../core/games/game';
@@ -11,6 +12,7 @@ import { AbortDialog } from '../components/AbortDialog';
 import { AttemptPad } from '../components/AttemptPad';
 import { CricketBoard } from '../components/CricketBoard';
 import { DartPad } from '../components/DartPad';
+import { ErrorBanner } from '../components/ErrorBanner';
 import { HitPanel } from '../components/HitPanel';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { PlayBanners } from '../components/PlayBanners';
@@ -42,11 +44,14 @@ function recordQuery(stored: StoredGame | null): RecordQuery | null {
 
 /** Spielbildschirm für Trainingsspiele und Cricket. */
 export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScreenProps) {
-  const { gameService, playerService } = useServices();
+  const { gameService, playerService, settingsService } = useServices();
   /** Die Statistik verdeckt das Spiel: Der Bot wartet. */
   const statsOpen = useStatsLink()?.isOpen === true;
   const [stored, setStored] = useState<StoredGame | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** Einstellungen nicht ladbar: Vorschläge folgen den Standardwerten, der Hinweis bleibt bis zum Schließen. */
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   /** Die Frage „abbrechen?“ ist offen: Tastatur und Bot pausieren. */
@@ -63,8 +68,11 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
 
   useEffect(() => {
     let active = true;
-    void Promise.all([gameService.load(gameId), playerService.list()]).then(([game, list]) => {
+    const loading = Promise.all([gameService.load(gameId), playerService.list(), settingsService.load()]);
+    void loading.then(([game, list, loadedSettings]) => {
       if (!active) return;
+      if (loadedSettings.ok) setSettings(loadedSettings.value);
+      else setSettingsError(describeSettingsLoadError(loadedSettings.error));
       const messages: string[] = [];
       if (game.ok) setStored(game.value);
       else messages.push(describeAppError(game.error));
@@ -76,9 +84,9 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
     return () => {
       active = false;
     };
-  }, [gameService, playerService, gameId, loadAttempt, setError]);
+  }, [gameService, playerService, settingsService, gameId, loadAttempt, setError]);
 
-  const view = useMemo(() => (stored === null ? null : buildGameView(stored, players)), [stored, players]);
+  const view = useMemo(() => (stored === null ? null : buildGameView(stored, players, settings)), [stored, players, settings]);
   const record = useTrainingRecord(recordQuery(stored), view?.over);
 
   const throwBotDart = useCallback(() => {
@@ -106,7 +114,20 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
 
   const { config } = stored.game;
   const configSummary = `${gameTitle(config.type)} · ${summarizeGameConfig(config)}`;
-  const banner = <PlayBanners input={input} isBotTurn={view.isBotTurn} />;
+  const banner = (
+    <>
+      <PlayBanners input={input} isBotTurn={view.isBotTurn} />
+      {/* Nur die Leiter schlägt Checkouts vor; alle anderen Spiele brauchen die Einstellungen nicht. */}
+      {settingsError !== null && view.type === 'ladder' && (
+        <ErrorBanner
+          message={settingsError}
+          onDismiss={() => {
+            setSettingsError(null);
+          }}
+        />
+      )}
+    </>
+  );
   const undo = () => {
     submit({ kind: 'undo', name: 'Rückgängig', label: 'Das Zurücknehmen', run: () => gameService.undo(gameId) });
   };
@@ -181,7 +202,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
         </div>
       </section>
       <section className="play__pad" aria-label="Eingabe">
-        {view.type === 'cricket' || view.type === 'scoring' ? (
+        {view.type === 'cricket' || view.type === 'scoring' || view.type === 'ladder' ? (
           <DartPad
             disabled={locked}
             onDart={throwDart}

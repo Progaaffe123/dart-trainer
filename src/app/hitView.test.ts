@@ -89,6 +89,8 @@ describe('matchHits und gameHits', () => {
     [{ type: 'aroundTheClock', field: 'triple' }, true],
     [{ type: 'checkIn', target: 16, attempts: 10 }, true],
     [{ type: 'cricket' }, true],
+    [{ type: 'bobs27' }, true],
+    [{ type: 'ladder', rounds: 5 }, false],
     [{ type: 'scoring', target: 20, visits: 5 }, false],
   ])('merkt sich bei %j, ob „Daneben“ nur das Ziel meint: %s', (config, expected) => {
     expect(hitNotes([{ config, playerCount: 1, darts: ds('0') }]).missesAreTargetOnly).toBe(expected);

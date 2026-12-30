@@ -1125,6 +1125,28 @@ body:has(.app-screen:not([hidden]) .play) {
   line-height: 1;
 }
 
+/* Checkout-Vorschlag wie auf den X01-Karten; die Zeile ist immer reserviert. */
+.training__suggestion {
+  min-height: 1.15em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: var(--card-checkout);
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Die zusätzliche Zeile bekommt ihren Platz vom großen Rest. */
+.training:has(.training__suggestion) {
+  gap: 6px;
+}
+
+.training:has(.training__suggestion) .training__headline {
+  font-size: clamp(2.6rem, 8dvh, 7rem);
+}
+
 .training__values {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));

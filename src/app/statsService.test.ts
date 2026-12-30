@@ -193,6 +193,30 @@ describe('StatsService', () => {
     ]);
   });
 
+  it("wertet Bob's 27 und die 121er-Leiter mit aus", async () => {
+    const nine = Array.from({ length: 9 }, () => '0').join(' ');
+    const o = await overview(
+      [],
+      [
+        storedGame(1, { type: 'bobs27' }, Array.from({ length: 15 }, () => '0').join(' ')),
+        storedGame(2, { type: 'ladder', rounds: 5 }, `T20 T11 D14 ${nine} ${nine} ${nine} ${nine}`),
+      ],
+    );
+    expect(o.records).toEqual([
+      { title: '121er-Leiter', rules: '5 Versuche', result: '121 Punkte' },
+      { title: "Bob's 27", rules: 'D1 bis D20 und Bull', result: '0 Punkte' },
+    ]);
+    expect(o.hits.training.darts).toBe(54);
+    expect(o.doubles.map((d) => `${d.label} ${String(d.hits)}/${String(d.darts)}`)).toEqual([
+      'D1 0/3',
+      'D2 0/3',
+      'D3 0/3',
+      'D4 0/3',
+      'D5 0/3',
+      'D14 1/1',
+    ]);
+  });
+
   it('zählt laufende und abgebrochene Spiele nicht', async () => {
     const o = await overview(
       [storedMatch(1, thrown('S20'), { finishedAt: null })],

@@ -28,6 +28,11 @@ export function TrainingBoard({ view, record }: TrainingBoardProps) {
         </span>
       </div>
       <VisitDarts name={view.playerName} darts={view.visit} />
+      {view.suggestion !== null && (
+        <p className="training__suggestion" role="group" aria-label="Vorschlag">
+          {view.suggestion}
+        </p>
+      )}
       <dl className="training__values">
         {values.map((v) => (
           <div key={v.label}>

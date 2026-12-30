@@ -1,5 +1,5 @@
 import { BOARD_ORDER, type Multiplier } from '../core/dart';
-import type { Game } from '../core/games/game';
+import type { Game, GameConfig } from '../core/games/game';
 import { gameThrows, hitStats, x01Throws, type NumberHits, type ThrownDarts } from '../core/stats/hits';
 import { participantName } from './participants';
 import type { Participant, Player, StoredGame, StoredMatch } from './ports';
@@ -111,10 +111,13 @@ export function hitView(throws: ThrownDarts, notes: HitNotes = NO_NOTES): HitVie
   };
 }
 
+/** Spiele mit voller Zahlentastatur: Dort heißt „0“ wirklich, dass kein Feld getroffen wurde. */
+const FIELDS_ENTERED: readonly GameConfig['type'][] = ['scoring', 'ladder'];
+
 export function hitNotes(games: readonly Game[]): HitNotes {
   return {
     singlesAssumed: games.some(({ config }) => config.type === 'aroundTheClock' && config.field === 'any'),
-    missesAreTargetOnly: games.some(({ config }) => config.type !== 'scoring'),
+    missesAreTargetOnly: games.some(({ config }) => !FIELDS_ENTERED.includes(config.type)),
   };
 }
 

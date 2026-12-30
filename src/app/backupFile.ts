@@ -8,7 +8,7 @@ import { validatePlayer, validateStoredMatch } from './validateStoredMatch';
 
 export const BACKUP_FORMAT = 'andys-darts-backup';
 /** Erhöhen, sobald ein Abschnitt oder eine Spielart in `games` dazukommt; ältere App-Versionen lehnen die Datei dann verständlich ab. */
-export const BACKUP_FORMAT_VERSION = 2;
+export const BACKUP_FORMAT_VERSION = 3;
 
 const KNOWN_KEYS: readonly string[] = [
   'format',

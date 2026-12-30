@@ -1,7 +1,9 @@
-import { dartScore } from '../dart';
+import { dartScore, type Dart } from '../dart';
 import { aroundTheClockState } from '../games/aroundTheClock';
 import { DOUBLES_IN_ORDER, doublesState, isDoubleOf, type DoubleTally } from '../games/doubles';
+import { bobs27State } from '../games/bobs27';
 import type { Game } from '../games/game';
+import { ladderState } from '../games/ladder';
 import { computeState, type X01Match } from '../x01/match';
 
 const BULL = 25;
@@ -25,24 +27,32 @@ export function mergeTallies(tallies: readonly DoubleTally[]): DoubleTally[] {
   }).filter((t) => t.darts > 0);
 }
 
-/**
- * Versuche auf Doppel in einem X01-Spiel. Wie bei der Checkout-Quote gilt jeder Dart bei ausmachbarem
- * Rest als Versuch. Nur bei Double-Out: Sonst ist nicht klar, worauf gezielt wurde.
- */
-export function x01DoubleTallies(match: X01Match, player: number): DoubleTally[] {
-  if (match.config.outMode !== 'double') return [];
+/** Jeder Dart bei ausmachbarem Rest gilt als Versuch auf das passende Doppel. */
+function visitTallies(visits: readonly { remainingBefore: number; darts: readonly Dart[] }[]): DoubleTally[] {
   const tallies: DoubleTally[] = [];
-  for (const visit of computeState(match).visits) {
-    if (visit.playerIndex !== player) continue;
-    // Vor dem Double-In zählt hier zu viel, der Rest bleibt aber in jedem Fall über 50.
+  for (const visit of visits) {
     let remaining = visit.remainingBefore;
-    for (const dart of visit.darts ?? []) {
+    for (const dart of visit.darts) {
       const number = finishingDouble(remaining);
       if (number !== null) tallies.push({ number, hits: isDoubleOf(dart, number) ? 1 : 0, darts: 1 });
       remaining -= dartScore(dart);
     }
   }
   return mergeTallies(tallies);
+}
+
+/**
+ * Versuche auf Doppel in einem X01-Spiel. Wie bei der Checkout-Quote gilt jeder Dart bei ausmachbarem
+ * Rest als Versuch. Nur bei Double-Out: Sonst ist nicht klar, worauf gezielt wurde.
+ */
+export function x01DoubleTallies(match: X01Match, player: number): DoubleTally[] {
+  if (match.config.outMode !== 'double') return [];
+  // Vor dem Double-In wird hier zu viel abgezogen, der Rest bleibt aber in jedem Fall über 50.
+  return visitTallies(
+    computeState(match)
+      .visits.filter((v) => v.playerIndex === player)
+      .map(({ remainingBefore, darts }) => ({ remainingBefore, darts: darts ?? [] })),
+  );
 }
 
 function clockTallies({ config, darts }: Game): DoubleTally[] {
@@ -55,7 +65,7 @@ function clockTallies({ config, darts }: Game): DoubleTally[] {
   );
 }
 
-/** Versuche auf Doppel in einer Übung mit festem Ziel; bei allen anderen Spielen leer. */
+/** Versuche auf Doppel in einer Übung; leer bei Spielen, in denen nicht auf Doppel gezielt wird. */
 export function gameDoubleTallies(game: Game): DoubleTally[] {
   const { config, darts } = game;
   switch (config.type) {
@@ -71,6 +81,10 @@ export function gameDoubleTallies(game: Game): DoubleTally[] {
       ]);
     case 'aroundTheClock':
       return clockTallies(game);
+    case 'bobs27':
+      return mergeTallies(bobs27State(darts).perDouble);
+    case 'ladder':
+      return visitTallies(ladderState(config, darts).visits);
     case 'scoring':
     case 'cricket':
       return [];

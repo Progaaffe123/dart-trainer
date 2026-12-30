@@ -20,6 +20,8 @@ const CLOCK: GameConfig = { type: 'aroundTheClock', field: 'any' };
 const DOUBLES: GameConfig = { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER };
 const CHECK_IN: GameConfig = { type: 'checkIn', target: 16, attempts: 10 };
 const SCORING: GameConfig = { type: 'scoring', target: 20, visits: 5 };
+const BOBS27: GameConfig = { type: 'bobs27' };
+const LADDER: GameConfig = { type: 'ladder', rounds: 5 };
 const CRICKET: GameConfig = { type: 'cricket' };
 
 interface Options {
@@ -27,6 +29,8 @@ interface Options {
   /** Vor dem Anzeigen geworfene Darts (Fehlwürfe). */
   misses?: number;
   recordFails?: boolean;
+  preferredDouble?: number;
+  settingsFail?: boolean;
   /** Vorher beendete Punkte-Trainings mit so vielen Punkten durch 15 gleiche Singles. */
   earlier?: number[];
 }
@@ -52,6 +56,10 @@ async function setup(config: GameConfig, participants: Participant[] = [ANDY], o
   const gameId = started.value.id;
   for (let i = 0; i < (options.misses ?? 0); i += 1) await prepare.throwDart(gameId, MISS);
 
+  if (options.preferredDouble !== undefined) await store.settings.save({ preferredDouble: options.preferredDouble });
+  if (options.settingsFail === true) {
+    store.settings.load = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
+  }
   if (options.recordFails === true) {
     store.games.listFinished = () => Promise.resolve(err({ code: 'UNKNOWN', message: 'Lesefehler.' }));
   }
@@ -169,6 +177,74 @@ describe('Check-in-Training spielen', () => {
     });
     expect(await screen.findByText('10 Check-ins')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Treffer je Doppel' })).not.toBeInTheDocument();
+  });
+});
+
+describe("Bob's 27 spielen", () => {
+  it('Treffer bringen Punkte, drei Fehlwürfe kosten welche; Rückgängig holt sie zurück', async () => {
+    const { user } = await setup(BOBS27);
+    expect(value('Punkte')).toHaveTextContent('27');
+    act(() => {
+      for (const name of ['Getroffen', 'Daneben', 'Daneben', 'Daneben', 'Daneben', 'Daneben']) key(name).click();
+    });
+    await waitFor(() => { expect(value('Ziel')).toHaveTextContent('D3'); });
+    expect(value('Punkte')).toHaveTextContent('25');
+    await user.click(key('Rückgängig'));
+    await waitFor(() => { expect(value('Punkte')).toHaveTextContent('29'); });
+    expect(value('Ziel')).toHaveTextContent('D2');
+  });
+
+  it('wer unter null fällt, sieht wo, dazu Treffer je Doppel und Dartscheibe', async () => {
+    const { user } = await setup(BOBS27, [ANDY], { misses: 14 });
+    await user.click(key('Daneben'));
+    expect(await screen.findByRole('heading', { name: 'Ausgeschieden bei D5' })).toBeInTheDocument();
+    expect(screen.queryByText('Geschafft!')).not.toBeInTheDocument();
+    expect(screen.getByText('0 Punkte')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Treffer je Doppel' })).getByLabelText('D5: 0/3')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Dartscheibe/ })).toBeInTheDocument();
+  });
+});
+
+describe('121er-Leiter spielen', () => {
+  const throwDarts = async (user: Awaited<ReturnType<typeof setup>>['user'], labels: string[]) => {
+    for (const label of labels) {
+      if (label.startsWith('T')) await user.click(key('Triple'));
+      if (label.startsWith('D')) await user.click(key('Double'));
+      await user.click(key(label.replace(/^[STD]/, '')));
+    }
+  };
+
+  it('gecheckt geht es mit 122 weiter; die getroffenen Felder zählen für die Dartscheibe', async () => {
+    const { user } = await setup(LADDER, [ANDY], { misses: 36 });
+    expect(value('Rest')).toHaveTextContent('121');
+    expect(value('Versuch')).toHaveTextContent('5/5');
+    await throwDarts(user, ['T20', 'T11']);
+    await waitFor(() => { expect(value('Rest')).toHaveTextContent('28'); });
+    expect(screen.getByLabelText('Vorschlag')).toHaveTextContent('D14');
+    await throwDarts(user, ['D14']);
+    expect(await screen.findByText('121 Punkte')).toBeInTheDocument();
+    const hits = within(screen.getByRole('table', { name: 'Treffer je Zahl' }));
+    expect(hits.getByRole('row', { name: /^20 0 0 1 1/ })).toBeInTheDocument();
+    expect(screen.queryByText(/heißt „Daneben“ nur/)).not.toBeInTheDocument();
+  });
+
+  it('nutzt für den Vorschlag das Lieblingsdoppel aus den Einstellungen', async () => {
+    const { user } = await setup(LADDER, [ANDY], { preferredDouble: 16 });
+    await throwDarts(user, ['T20', 'S9', '0']);
+    await waitFor(() => { expect(screen.getByLabelText('Vorschlag')).toHaveTextContent('S20 D16'); });
+  });
+
+  it('meldet nicht ladbare Einstellungen und spielt mit den Standardwerten weiter', async () => {
+    const { user } = await setup(LADDER, [ANDY], { settingsFail: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Einstellungen konnten nicht geladen werden: Lesefehler.');
+    await user.click(key('Meldung schließen'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(key('20')).toBeEnabled();
+  });
+
+  it('andere Übungen brauchen die Einstellungen nicht und melden nichts', async () => {
+    await setup(BOBS27, [ANDY], { settingsFail: true });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 
