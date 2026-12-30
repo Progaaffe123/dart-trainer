@@ -1,8 +1,11 @@
 import { describeRecord, formatResult, type CricketPlayerView, type CricketView, type GameView, type TrainingView } from '../../app/gameView';
+import type { ParticipantHits } from '../../app/hitView';
+import { HitPanel } from '../components/HitPanel';
 import { describeSkipped, type RecordState } from '../useTrainingRecord';
 
 interface GameSummaryProps {
   view: GameView;
+  hits: readonly ParticipantHits[];
   configSummary: string;
   record: RecordState;
   /** Es wird gerade gespeichert oder gestartet. */
@@ -33,7 +36,7 @@ function TrainingResult({ view, record }: { view: TrainingView; record: RecordSt
       {view.result !== null && <p className="summary__result">{formatResult(view.type, view.result)}</p>}
       {text !== null && <p className="record">{text}</p>}
       {skipped !== null && <p className="hint">{skipped}</p>}
-      <table className="stats-table">
+      <table className="stats-table" aria-label="Spielwerte">
         <tbody>
           {view.values.map((v) => (
             <tr key={v.label}>
@@ -63,7 +66,7 @@ function TrainingResult({ view, record }: { view: TrainingView; record: RecordSt
 function CricketResult({ view }: { view: CricketView }) {
   return (
     <div className="table-wrap">
-      <table className="stats-table">
+      <table className="stats-table" aria-label="Spielwerte">
         <thead>
           <tr>
             <th scope="col">Statistik</th>
@@ -90,27 +93,26 @@ function CricketResult({ view }: { view: CricketView }) {
 }
 
 export function GameSummary(props: GameSummaryProps) {
-  const { view, configSummary, record, disabled, onAgain, onNew, onHome, onUndo } = props;
+  const { view, hits, configSummary, record, disabled, onAgain, onNew, onHome, onUndo } = props;
   const cricket = view.type === 'cricket';
   return (
     <section className="summary stack" aria-label="Zusammenfassung">
       <h1>{cricket ? `${view.winnerName ?? ''} gewinnt!` : 'Geschafft!'}</h1>
       <p className="hint">{configSummary}</p>
       {cricket ? <CricketResult view={view} /> : <TrainingResult view={view} record={record} />}
-      <div className="stack">
-        <button type="button" className="btn btn--primary btn--wide" disabled={disabled} onClick={onAgain}>
-          Nochmal
-        </button>
-        <button type="button" className="btn btn--wide" onClick={onNew}>
-          {cricket ? 'Neues Cricket-Spiel' : 'Anderes Training'}
-        </button>
-        <button type="button" className="btn btn--wide" onClick={onHome}>
-          Startseite
-        </button>
-        <button type="button" className="btn btn--wide" disabled={disabled} onClick={onUndo}>
-          Letzten Wurf zurücknehmen
-        </button>
-      </div>
+      <HitPanel participants={hits} />
+      <button type="button" className="btn btn--primary btn--wide" disabled={disabled} onClick={onAgain}>
+        Nochmal
+      </button>
+      <button type="button" className="btn btn--wide" onClick={onNew}>
+        {cricket ? 'Neues Cricket-Spiel' : 'Anderes Training'}
+      </button>
+      <button type="button" className="btn btn--wide" onClick={onHome}>
+        Startseite
+      </button>
+      <button type="button" className="btn btn--wide" disabled={disabled} onClick={onUndo}>
+        Letzten Wurf zurücknehmen
+      </button>
     </section>
   );
 }

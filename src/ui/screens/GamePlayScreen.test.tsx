@@ -137,6 +137,15 @@ describe('Doppel-Training spielen', () => {
     expect(darts()).toEqual(['✓', '✗', '']);
   });
 
+  it('zeigt am Ende die getroffenen Felder auf der Dartscheibe und als Tabelle', async () => {
+    const { user } = await setup(CHECK_IN, [ANDY], { misses: 27 });
+    await user.click(screen.getByRole('button', { name: 'Getroffen' }));
+    expect(await screen.findByRole('img', { name: /^Dartscheibe/ })).toBeInTheDocument();
+    const hits = screen.getByRole('table', { name: 'Treffer je Zahl' });
+    expect(within(hits).getByRole('row', { name: '16 0 1 0 1 4 %' })).toBeInTheDocument();
+    expect(within(hits).getByRole('row', { name: /^Daneben.*27 96 %$/ })).toBeInTheDocument();
+  });
+
   it('zeigt am Ende die Treffer je Doppel', async () => {
     const { user } = await setup(DOUBLES, [ANDY], { misses: 62 });
     await user.click(key('Getroffen'));
@@ -306,7 +315,8 @@ describe('Cricket spielen', () => {
     };
     await visit(['20', '19', '18', '0', '0', '0', '17', '16', '15', '0', '0', '0', '25', '25', '25']);
     expect(await screen.findByRole('heading', { name: 'Andy gewinnt!' })).toBeInTheDocument();
-    const rows = screen.getAllByRole('row').map((r) => Array.from(r.children, (c) => c.textContent));
+    const values = within(screen.getByRole('table', { name: 'Spielwerte' }));
+    const rows = values.getAllByRole('row').map((r) => Array.from(r.children, (c) => c.textContent));
     expect(rows).toEqual([
       ['Statistik', 'Andy', 'Bea'],
       ['Punkte', '0', '0'],
@@ -314,6 +324,10 @@ describe('Cricket spielen', () => {
       ['Treffer pro Aufnahme', '7.0', '0.0'],
       ['Darts', '9', '6'],
     ]);
+    const hits = () => within(screen.getByRole('table', { name: 'Treffer je Zahl' }));
+    expect(hits().getByRole('row', { name: 'Bull 3 0 – 3 33 %' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Bea' }));
+    expect(hits().getByRole('row', { name: /^Daneben.*6 100 %$/ })).toBeInTheDocument();
     await user.click(key('Neues Cricket-Spiel'));
     expect(onNew).toHaveBeenCalledExactlyOnceWith(CRICKET, 'andy');
   });

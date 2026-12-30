@@ -4,6 +4,7 @@ import type { GameService } from '../app/gameService';
 import type { MatchService } from '../app/matchService';
 import type { PlayerService } from '../app/playerService';
 import type { SettingsService } from '../app/settingsService';
+import type { StatsService } from '../app/statsService';
 
 export interface Services {
   matchService: MatchService;
@@ -11,6 +12,7 @@ export interface Services {
   playerService: PlayerService;
   settingsService: SettingsService;
   backupService: BackupService;
+  statsService: StatsService;
 }
 
 const ServicesContext = createContext<Services | null>(null);

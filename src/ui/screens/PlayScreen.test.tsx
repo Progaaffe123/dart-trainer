@@ -7,6 +7,7 @@ import { createInMemoryStore } from '../../app/inMemoryRepositories';
 import { MatchService } from '../../app/matchService';
 import { PlayerService } from '../../app/playerService';
 import { SettingsService } from '../../app/settingsService';
+import { StatsService } from '../../app/statsService';
 import type { MatchRepository, Participant } from '../../app/ports';
 import { validateStoredMatch } from '../../app/validateStoredMatch';
 import { dartLabel } from '../../core/dart';
@@ -81,6 +82,7 @@ async function setup(
         gameService: new GameService(store.games, seededRng(1), clock, idGen),
         playerService,
         settingsService: new SettingsService(store.settings),
+        statsService: new StatsService(store.matches, store.games),
         backupService: new BackupService(store.backup, clock),
       }}
     >
@@ -644,11 +646,15 @@ describe('PlayScreen Zusammenfassung', () => {
     await user.click(key('19'));
     await user.click(key('4'));
     expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
-    const table = screen.getByRole('table');
+    const table = screen.getByRole('table', { name: 'Spielwerte' });
     expect(within(table).getByRole('row', { name: /3-Dart-Ø/ })).toHaveTextContent('150.5');
-    for (const label of ['3-Dart-Ø', 'First-9-Ø', 'Checkout-Quote', 'Höchstes Finish', 'Bestes Leg (Darts)', '60–99', '100–139', '140–179', '180', 'Legs']) {
+    for (const label of ['3-Dart-Ø', 'First-9-Ø', 'Checkout-Quote', 'Höchste Aufnahme', 'Höchstes Finish', 'Bestes Leg (Darts)', '60–99', '100–139', '140–179', '180', 'Legs']) {
       expect(within(table).getByRole('rowheader', { name: label })).toBeInTheDocument();
     }
+    expect(within(table).getByRole('row', { name: /Höchste Aufnahme/ })).toHaveTextContent('180');
+    const hits = screen.getByRole('table', { name: 'Treffer je Zahl' });
+    expect(within(hits).getByRole('row', { name: '20 0 0 4 4 67 %' })).toBeInTheDocument();
+    expect(within(hits).getByRole('row', { name: '4 1 0 0 1 17 %' })).toBeInTheDocument();
     await user.click(key('Neues Spiel'));
     expect(onNewGame).toHaveBeenCalledOnce();
     await user.click(key('Startseite'));
@@ -670,9 +676,31 @@ describe('PlayScreen Zusammenfassung', () => {
     await user.click(key('Double'));
     await user.click(key('20'));
     expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
-    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    const rows = within(screen.getByRole('table', { name: 'Spielwerte' })).getAllByRole('row');
     expect(rows[1]).toHaveTextContent('3-Dart-Ø112.9');
     expect(rows[2]).toHaveTextContent('Ø bis 100100.5');
+  });
+
+  it('zeigt bei mehreren Legs den Ø bis 100 je Leg, gesamt und den höchsten', async () => {
+    const { user } = await setup({ config: { ...CONFIG, startScore: 301, outMode: 'single', legsToWinSet: 2 } });
+    const throwAll = async (labels: string[]) => {
+      for (const label of labels) {
+        if (label.startsWith('T')) await user.click(key('Triple'));
+        await user.click(key(label.replace('T', '')));
+      }
+    };
+    await throwAll(['T20', 'T20', 'T20', 'T20', '20', '1', 'T20']);
+    await user.click(key('Rückgängig'));
+    await throwAll(['20', '20']);
+    // Leg 2: 60, 180, 61
+    await throwAll(['20', '20', '20', 'T20', 'T20', 'T20', 'T20', '1']);
+    expect(await screen.findByText('Andy gewinnt!')).toBeInTheDocument();
+    const values = within(screen.getByRole('table', { name: 'Spielwerte' }));
+    expect(values.getByRole('row', { name: 'Ø bis 100 125.3' })).toBeInTheDocument();
+    expect(values.getByRole('row', { name: 'Höchster Ø bis 100 (Leg) 130.5' })).toBeInTheDocument();
+    const legs = within(screen.getByRole('table', { name: 'Ø bis 100 je Leg' }));
+    expect(legs.getByRole('row', { name: 'Leg 1 130.5' })).toBeInTheDocument();
+    expect(legs.getByRole('row', { name: 'Leg 2 120.0' })).toBeInTheDocument();
   });
 
   it('erlaubt, den letzten Wurf zurückzunehmen', async () => {
@@ -747,6 +775,7 @@ describe('PlayScreen Fehler', () => {
         gameService: new GameService(store.games, seededRng(1), clock, () => 'spiel'),
         playerService,
         settingsService: new SettingsService(store.settings),
+        statsService: new StatsService(store.matches, store.games),
         backupService: new BackupService(store.backup, clock),
       }}
     >
@@ -772,6 +801,7 @@ describe('PlayScreen Ladefehler und Ausnahmen', () => {
         gameService: new GameService(store.games, seededRng(1), clock, () => 'spiel'),
         playerService,
         settingsService: new SettingsService(store.settings),
+        statsService: new StatsService(store.matches, store.games),
         backupService: new BackupService(store.backup, clock),
       }}
     >
@@ -1079,6 +1109,7 @@ describe('PlayScreen Spielstand aus der früheren Version', () => {
       gameService: new GameService(store.games, seededRng(1), clock, () => 'z'),
       playerService: new PlayerService(store.players, clock, () => 'y'),
       settingsService: new SettingsService(store.settings),
+      statsService: new StatsService(store.matches, store.games),
       backupService: new BackupService(store.backup, clock),
     };
     render(

@@ -7,6 +7,7 @@ import { createInMemoryStore } from '../app/inMemoryRepositories';
 import { MatchService } from '../app/matchService';
 import { PlayerService } from '../app/playerService';
 import { SettingsService } from '../app/settingsService';
+import { StatsService } from '../app/statsService';
 import { seededRng } from '../core/rng';
 import { App } from './App';
 import { ServicesProvider } from './services';
@@ -19,6 +20,7 @@ function renderApp(props: { inMemoryFallback?: boolean }) {
     gameService: new GameService(store.games, seededRng(1), clock, () => 'id'),
     playerService: new PlayerService(store.players, clock, () => 'id'),
     settingsService: new SettingsService(store.settings),
+    statsService: new StatsService(store.matches, store.games),
     backupService: new BackupService(store.backup, clock),
   };
   return render(

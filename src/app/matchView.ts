@@ -1,6 +1,6 @@
 import { dartLabel, dartScore, type Dart } from '../core/dart';
 import { minCheckoutDarts, suggestCheckout } from '../core/checkout';
-import { computeMatchStats, type PlayerMatchStats } from '../core/stats/matchStats';
+import { computeMatchStats, legScoringAverage, type PlayerMatchStats } from '../core/stats/matchStats';
 import { computeState, type OutMode, type X01Config, type VisitRecord, type X01State } from '../core/x01/match';
 import { participantName } from './participants';
 import type { Player, Settings, StoredMatch } from './ports';
@@ -12,7 +12,7 @@ export interface ParticipantView {
   setsWon: number;
   /** Ungerundeter 3-Dart-Average; die UI rundet nur für die Anzeige. */
   average: number;
-  /** Ungerundeter Ø bis 100; `null` ohne Aufnahme über 100 Rest. */
+  /** Ungerundeter Ø bis 100 des gezeigten Legs; `null` ohne Aufnahme über 100 Rest in diesem Leg. */
   scoringAverage: number | null;
   isBot: boolean;
   /**
@@ -52,6 +52,8 @@ export interface MatchView {
   /** Sets nur anzeigen, wenn mehr als ein Set zum Sieg nötig ist. */
   showSets: boolean;
   stats: PlayerMatchStats[];
+  /** Ø bis 100 je begonnenem Leg und Teilnehmer, erstes Leg zuerst. */
+  legAverages: { label: string; averages: (number | null)[] }[];
 }
 
 const OUT_NAMES = { double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' } as const;
@@ -118,6 +120,14 @@ function participantVisit(state: X01State, player: number): VisitView {
   };
 }
 
+function legAverages(state: X01State, config: X01Config): MatchView['legAverages'] {
+  const legs = new Map(state.visits.map((v) => [`${String(v.set)}:${String(v.leg)}`, { set: v.set, leg: v.leg }]));
+  return [...legs.values()].map(({ set, leg }) => ({
+    label: `${config.setsToWinMatch > 1 ? `Set ${String(set + 1)}, ` : ''}Leg ${String(leg + 1)}`,
+    averages: state.remaining.map((_, player) => legScoringAverage(state, player, set, leg)),
+  }));
+}
+
 /** Was aus den Einstellungen in die Anzeige einfließt. */
 export type ViewSettings = Pick<Settings, 'preferredDouble'>;
 
@@ -148,7 +158,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[], settings:
       legsWon: state.legsWon[i] ?? 0,
       setsWon: state.setsWon[i] ?? 0,
       average: stats[i]?.threeDartAverage ?? 0,
-      scoringAverage: stats[i]?.scoringAverage ?? null,
+      scoringAverage: legScoringAverage(state, i, state.setIndex, state.legIndex),
       isBot: p.kind === 'bot',
       ...participantVisit(state, i),
     })),
@@ -164,6 +174,7 @@ export function buildMatchView(stored: StoredMatch, players: Player[], settings:
     configSummary: summarizeConfig(config),
     showSets: config.setsToWinMatch > 1,
     stats,
+    legAverages: legAverages(state, config),
   };
 }
 
@@ -203,7 +214,7 @@ export function buildCheckoutView(
 
   return {
     ...before,
-    // Averages, Legs, Sets und Statistik zählen den Checkout bereits mit.
+    // Average, Legs, Sets und Statistik zählen den Checkout bereits mit.
     participants: after.participants.map((p, i) => {
       const earlier = before.participants[i] ?? p;
       const shown =
@@ -222,7 +233,8 @@ export function buildCheckoutView(
               visitBust: earlier.visitBust,
               dartsInLeg: earlier.dartsInLeg,
             };
-      return { ...p, ...shown };
+      // Das nächste Leg hat schon begonnen; gezeigt wird noch das beendete.
+      return { ...p, scoringAverage: legScoringAverage(state, i, last.set, last.leg), ...shown };
     }),
     currentVisit: [],
     checkout: null,
@@ -231,5 +243,6 @@ export function buildCheckoutView(
     isBotTurn: false,
     winnerIndex: null,
     stats: after.stats,
+    legAverages: after.legAverages,
   };
 }

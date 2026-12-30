@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { describeAppError } from '../../app/appError';
 import { buildGameView, gameTitle, summarizeGameConfig } from '../../app/gameView';
+import { gameHits } from '../../app/hitView';
 import { GameQueue } from '../../app/inputQueue';
 import type { Player, StoredGame } from '../../app/ports';
 import { dartLabel, type Dart } from '../../core/dart';
@@ -111,6 +112,7 @@ export function GamePlayScreen({ gameId, onAgain, onNew, onHome }: GamePlayScree
         {banner}
         <GameSummary
           view={view}
+          hits={gameHits(stored, players)}
           configSummary={configSummary}
           record={record}
           disabled={busy || starting}

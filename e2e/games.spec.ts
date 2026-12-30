@@ -80,7 +80,7 @@ test('Around the Clock: werfen, neu laden, fortsetzen, fertig spielen, Rekord', 
   await expect(page.getByLabel('Ziel')).toHaveText('2');
   for (let i = 0; i < 19; i++) await page.getByRole('button', { name: 'Getroffen' }).click();
   await expect(page.getByRole('heading', { name: 'Geschafft!' })).toBeVisible();
-  await expect(page.getByText('21 Darts')).toBeVisible();
+  await expect(page.getByText('21 Darts', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Nochmal' }).click();
   await expect(page.getByLabel('Rekord')).toHaveText('21');

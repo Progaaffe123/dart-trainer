@@ -6,6 +6,7 @@ import { GameService } from '../app/gameService';
 import { createInMemoryStore, type InMemoryStore } from '../app/inMemoryRepositories';
 import { PlayerService } from '../app/playerService';
 import { SettingsService } from '../app/settingsService';
+import { StatsService } from '../app/statsService';
 import { seededRng } from '../core/rng';
 import { ServicesProvider } from './services';
 
@@ -19,7 +20,8 @@ export function renderWithServices(ui: ReactElement, store: InMemoryStore = crea
   const playerService = new PlayerService(store.players, clock, idGen);
   const settingsService = new SettingsService(store.settings);
   const backupService = new BackupService(store.backup, clock);
-  const services = { matchService, gameService, playerService, settingsService, backupService };
+  const statsService = new StatsService(store.matches, store.games);
+  const services = { matchService, gameService, playerService, settingsService, backupService, statsService };
   return {
     store,
     ...services,
