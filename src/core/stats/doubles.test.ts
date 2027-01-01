@@ -85,6 +85,21 @@ describe('gameDoubleTallies', () => {
     expect(gameDoubleTallies(game({ type: 'aroundTheClock', field: 'any' }, 'S1'))).toEqual([]);
   });
 
+  it("nimmt bei Bob's 27 alle geworfenen Doppel", () => {
+    expect(gameDoubleTallies(game({ type: 'bobs27' }, 'D1 0 0 0'))).toEqual([
+      { number: 1, hits: 1, darts: 3 },
+      { number: 2, hits: 0, darts: 1 },
+    ]);
+  });
+
+  it('nimmt bei der 121er-Leiter wie bei X01 jeden Dart bei ausmachbarem Rest, auch in der laufenden Aufnahme', () => {
+    // 121 - 81 = 40: daneben, S20, D10. Danach 122: kein Versuch.
+    expect(gameDoubleTallies(game({ type: 'ladder', rounds: 5 }, 'T20 S1 S20 0 S20 D10 T20'))).toEqual([
+      { number: 10, hits: 1, darts: 1 },
+      { number: 20, hits: 0, darts: 2 },
+    ]);
+  });
+
   it('kennt bei Punkte-Training und Cricket keine Doppel-Versuche', () => {
     expect(gameDoubleTallies(game({ type: 'scoring', target: 20, visits: 5 }, 'D20'))).toEqual([]);
     expect(gameDoubleTallies(game({ type: 'cricket' }, 'D20'))).toEqual([]);

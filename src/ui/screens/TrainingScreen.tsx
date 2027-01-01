@@ -11,7 +11,7 @@ import { TopBar } from '../components/TopBar';
 import { useStartGame } from '../useStartGame';
 import { describeSkipped, useTrainingRecord, type RecordState } from '../useTrainingRecord';
 
-const TYPES: readonly TrainingType[] = ['aroundTheClock', 'doubles', 'checkIn', 'scoring'];
+const TYPES: readonly TrainingType[] = ['aroundTheClock', 'doubles', 'checkIn', 'bobs27', 'ladder', 'scoring'];
 
 const EXPLANATIONS: Readonly<Record<TrainingType, string>> = {
   aroundTheClock: 'Triff der Reihe nach die 1 bis 20. Je weniger Darts du brauchst, desto besser.',
@@ -19,6 +19,10 @@ const EXPLANATIONS: Readonly<Record<TrainingType, string>> = {
     'Wirf auf jedes Doppel (D1 bis D20 und Bull) gleich viele Darts. Danach siehst du, welche Doppel sitzen. Bei Bull zählt nur die Mitte (50).',
   checkIn:
     'Double-In üben: Triff dein Doppel. Ein Versuch hat bis zu drei Darts und endet mit dem ersten Treffer. Bei Bull zählt nur die Mitte (50).',
+  bobs27:
+    'Du startest mit 27 Punkten und wirfst drei Darts auf jedes Doppel, von D1 bis D20 und Bull. Jeder Treffer bringt den Wert des Doppels, drei Fehlwürfe kosten ihn. Unter null ist Schluss. Bei Bull zählt nur die Mitte (50).',
+  ladder:
+    'Checke 121 mit höchstens neun Darts, am Ende mit einem Doppel. Klappt es, kommt 122, sonst geht es einen Punkt runter, aber nie unter 121. Es zählt dein höchstes Finish.',
   scoring: 'Wirf immer auf dasselbe Triple und sammle so viele Punkte wie möglich. Alles, was du triffst, zählt.',
 };
 
@@ -48,6 +52,8 @@ const DEFAULTS: Readonly<Record<TrainingType, TrainingConfig>> = {
   aroundTheClock: { type: 'aroundTheClock', field: 'any' },
   doubles: { type: 'doubles', order: 'sequence', dartsPerDouble: 3, sequence: DOUBLES_IN_ORDER },
   checkIn: { type: 'checkIn', target: 20, attempts: 10 },
+  bobs27: { type: 'bobs27' },
+  ladder: { type: 'ladder', rounds: 10 },
   scoring: { type: 'scoring', target: 20, visits: 10 },
 };
 

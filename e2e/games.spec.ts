@@ -44,7 +44,7 @@ async function expectFits(page: Page, width: number, height: number, insets: Ins
     hidden: [...document.querySelectorAll('.play__board, .play__pad, .cricket, .training')].map((e) =>
       Math.max(e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth),
     ),
-    cut: [...document.querySelectorAll('.card__dart, .training__headline, .training__values dd, .cricket__points, .key')]
+    cut: [...document.querySelectorAll('.card__dart, .training__headline, .training__suggestion, .training__values dd, .cricket__points, .key')]
       .filter((e) => e.scrollWidth > e.clientWidth + 1)
       .map((e) => e.textContent),
     top: document.querySelector('.cricket, .training')?.getBoundingClientRect().top ?? 0,
@@ -109,6 +109,24 @@ test('Doppel-Training zufällig: Reihenfolge übersteht das Neuladen, am Ende Tr
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test("Bob's 27: Punkte überstehen das Neuladen, unter null ist Schluss", async ({ page }) => {
+  await page.goto('/');
+  await startTraining(page, "Bob's 27");
+  await page.getByRole('button', { name: 'Getroffen' }).click();
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Daneben' }).click();
+  await expect(page.getByLabel('Punkte:')).toHaveText('25');
+
+  await page.reload();
+  await page.getByRole('button', { name: "Bob's 27 fortsetzen" }).click();
+  await expect(page.getByLabel('Punkte:')).toHaveText('25');
+  await expect(page.getByLabel('Ziel:')).toHaveText('D3');
+  // 25 - 6 - 8 - 10 = 1, dann D6: -11
+  for (let i = 0; i < 12; i++) await page.getByRole('button', { name: 'Daneben' }).click();
+  await expect(page.getByRole('heading', { name: 'Ausgeschieden bei D6' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Dartscheibe/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('Cricket gegen den Bot: Treffer stehen auf der Tafel, der Bot antwortet', async ({ page }) => {
   await page.goto('/');
   await startCricket(page, 1);
@@ -141,6 +159,7 @@ for (const { name, width, height, insets } of VIEWPORTS) {
     for (const [type, before, after] of [
       ['Doppel-Training', 'D1', 'D2'],
       ['Check-in-Training', 'D20', 'D20'],
+      ["Bob's 27", 'D1', 'D2'],
     ] as const) {
       test(`${type} passt ohne Scrollen`, async ({ page }) => {
         await startTraining(page, type);
@@ -158,6 +177,33 @@ for (const { name, width, height, insets } of VIEWPORTS) {
         await page.getByRole('button', { name: '20', exact: true }).click();
       }
       await expect(page.getByLabel('Punkte')).toHaveText('180');
+      await expectFits(page, width, height, insets);
+    });
+
+    test('121er-Leiter passt ohne Scrollen, auch mit Rekord und langem Vorschlag', async ({ page }) => {
+      await page.getByRole('button', { name: 'Training', exact: true }).click();
+      await page.getByLabel('Neuer Spieler').fill('Andy');
+      await page.getByRole('button', { name: 'Anlegen' }).click();
+      await page.getByRole('radio', { name: '121er-Leiter' }).click();
+      await page.getByRole('radio', { name: '5', exact: true }).click();
+      await page.getByRole('button', { name: 'Training starten' }).click();
+      const pad = (name: string) => page.getByRole('button', { name, exact: true });
+      const checkFirst = async () => {
+        await pad('Triple').click();
+        await pad('20').click();
+        await pad('Triple').click();
+        await pad('11').click();
+        await pad('Double').click();
+        await pad('14').click();
+      };
+      await checkFirst();
+      for (let i = 0; i < 36; i++) await pad('0').click();
+      await expect(page.getByText('121er-Finish', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Nochmal' }).click();
+      await expect(page.getByLabel('Rekord:')).toHaveText('121');
+      await checkFirst();
+      await expect(page.getByLabel('Rest:')).toHaveText('122');
+      await expect(page.getByLabel('Gecheckt:')).toHaveText('1 (100 %)');
       await expectFits(page, width, height, insets);
     });
 

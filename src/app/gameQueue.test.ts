@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MISS } from '../core/dart';
+import { MISS, type Dart } from '../core/dart';
+import { ds } from '../core/games/testDarts';
 import type { GameConfig } from '../core/games/game';
 import { seededRng } from '../core/rng';
 import { GameService } from './gameService';
@@ -20,8 +21,8 @@ async function setup(config: GameConfig, participants: Participant[]) {
     failed: (input) => log.push(`failed ${input.name}`),
     discarded: ({ dropped, undone }, reason) => log.push(`${reason} [${dropped.join(' ')}] [${undone.join(' ')}]`),
   });
-  const score = (name: string) => {
-    queue.push({ kind: 'score', name, label: name, run: () => service.throwDart('g', MISS) });
+  const score = (name: string, dart: Dart = MISS) => {
+    queue.push({ kind: 'score', name, label: name, run: () => service.throwDart('g', dart) });
   };
   const undo = () => {
     queue.push({ kind: 'undo', name: 'undo', label: 'undo', run: () => service.undo('g') });
@@ -46,6 +47,30 @@ describe('GameQueue', () => {
     for (const n of ['a', 'b', 'c', 'd']) score(n);
     await idle();
     expect(log).toEqual(['a:1', 'b:2', 'c:3', 'd:4']);
+  });
+
+  it.each([
+    ['Bust', 'T20'],
+    ['Checkout', 'D20'],
+  ])('121er-Leiter: verwirft Tipps nach einem frühen %s und meldet sie, danach geht es weiter', async (_, last) => {
+    const { log, score, idle } = await setup({ type: 'ladder', rounds: 5 }, [ANDY]);
+    ds(`T20 S1 S20 ${last} S20 S20`).forEach((dart, i) => {
+      score(String(i + 1), dart);
+    });
+    await idle();
+    expect(log.slice(-2)).toEqual(['4:4', 'visitEnded [5 6] []']);
+    score('neu');
+    await idle();
+    expect(log.at(-1)).toBe('neu:5');
+  });
+
+  it('121er-Leiter: nach einem Bust mit dem dritten Dart gelten Tipps der nächsten Aufnahme', async () => {
+    const { log, score, idle } = await setup({ type: 'ladder', rounds: 5 }, [ANDY]);
+    ds('T20 S1 S20 0 0 T20 S20').forEach((dart, i) => {
+      score(String(i + 1), dart);
+    });
+    await idle();
+    expect(log.slice(-2)).toEqual(['6:6', '7:7']);
   });
 
   it('verwirft Darts nach dem Spielende', async () => {

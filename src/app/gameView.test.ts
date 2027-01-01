@@ -40,6 +40,8 @@ describe('Titel und Regeln', () => {
     [{ ...DOUBLES, order: 'random', dartsPerDouble: 6 }, 'Doppel-Training', 'Zufällig · 6 Darts pro Doppel'],
     [CHECK_IN, 'Check-in-Training', 'D16 · 10 Versuche'],
     [{ ...CHECK_IN, target: 25 }, 'Check-in-Training', 'Bull · 10 Versuche'],
+    [{ type: 'bobs27' }, "Bob's 27", 'D1 bis D20 und Bull'],
+    [{ type: 'ladder', rounds: 10 }, '121er-Leiter', '10 Versuche'],
     [{ type: 'cricket' }, 'Cricket', '15 bis 20 und Bull'],
   ])('%o', (config, title, summary) => {
     expect(gameTitle(config.type)).toBe(title);
@@ -110,12 +112,138 @@ describe('Check-in-Training', () => {
   });
 });
 
+describe("Bob's 27", () => {
+  const misses = (n: number) => Array.from({ length: n }, () => MISS);
+
+  it('zeigt Doppel, Punkte und Trefferquote', () => {
+    const v = view({ type: 'bobs27' }, [hit(1, 2), MISS, MISS, hit(2, 2)]);
+    expect(v).toMatchObject({ headline: { label: 'Ziel', value: 'D2' }, visit: ['✓'], result: null, breakdown: [] });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Punkte', value: '33' },
+      { label: 'Doppel', value: '2/21' },
+      { label: 'Treffer', value: '2' },
+      { label: 'Trefferquote', value: '50 %' },
+    ]);
+  });
+
+  it('wer unter null fällt, ist ausgeschieden und sieht, wo', () => {
+    const v = view({ type: 'bobs27' }, misses(15));
+    expect(v).toMatchObject({
+      over: true,
+      result: 0,
+      heading: 'Ausgeschieden bei D5',
+      headline: { label: 'Punkte', value: '0' },
+    });
+    expect(v.type !== 'cricket' && v.values).toEqual([
+      { label: 'Letztes Doppel', value: 'D5 (5/21)' },
+      { label: 'Treffer', value: '0' },
+      { label: 'Trefferquote', value: '0 %' },
+      { label: 'Darts', value: '15' },
+    ]);
+    expect(v.type !== 'cricket' && v.breakdown.map((b) => b.label)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5']);
+  });
+
+  it('am Ende stehen die Punkte und jedes Doppel', () => {
+    const darts = [...Array.from({ length: 20 }, (_, i) => i + 1), 25].flatMap((n) => [hit(n, 2), MISS, MISS]);
+    const v = view({ type: 'bobs27' }, darts);
+    expect(v).toMatchObject({ over: true, result: 497, heading: 'Geschafft!', headline: { value: '497' } });
+    expect(v.type !== 'cricket' && v.breakdown.at(-1)).toEqual({ label: 'Bull', value: '1/3' });
+  });
+});
+
+describe('121er-Leiter', () => {
+  const LADDER: GameConfig = { type: 'ladder', rounds: 5 };
+  const CHECK_121 = [hit(20, 3), hit(11, 3), hit(14, 2)];
+  const NINE = Array.from({ length: 9 }, () => MISS);
+  const values = (v: ReturnType<typeof view>) => (v.type === 'cricket' ? [] : v.values);
+
+  it('zeigt Rest, Versuch, Aufnahme und einen Vorschlag', () => {
+    const v = view(LADDER, [hit(20, 3)]);
+    expect(v).toMatchObject({ headline: { label: 'Rest', value: '61' }, visit: ['T20'], result: null, breakdown: [] });
+    expect(v.type !== 'cricket' && v.suggestion?.split(' ')).toHaveLength(2);
+    expect(values(v)).toEqual([
+      { label: 'Finish', value: '121' },
+      { label: 'Versuch', value: '1/5' },
+      { label: 'Aufnahme', value: '1/3' },
+      { label: 'Gecheckt', value: '0' },
+    ]);
+  });
+
+  it('sagt bis zum nächsten Dart, warum der Rest gesprungen ist', () => {
+    const toForty = [hit(20, 3), hit(1), hit(20)];
+    expect(view(LADDER, toForty)).toMatchObject({ visitEnd: null });
+    expect(view(LADDER, [...toForty, hit(20, 3)])).toMatchObject({ visitEnd: 'Bust', headline: { value: '40' } });
+    expect(view(LADDER, [...toForty, hit(20, 2)])).toMatchObject({ visitEnd: 'Gecheckt!', headline: { value: '122' } });
+    expect(view(LADDER, [...toForty, hit(20, 3), MISS])).toMatchObject({ visitEnd: null });
+  });
+
+  it('nennt nach dem ersten Versuch die Quote', () => {
+    expect(values(view(LADDER, [...CHECK_121, ...NINE])).at(-1)).toEqual({ label: 'Gecheckt', value: '1 (50 %)' });
+  });
+
+  it('ohne möglichen Checkout in dieser Aufnahme gibt es keinen Vorschlag', () => {
+    expect(view(LADDER, [MISS])).toMatchObject({ suggestion: '' });
+  });
+
+  it('nur die laufende Leiter hat eine Zeile für den Vorschlag', () => {
+    expect(view({ type: 'scoring', target: 20, visits: 5 }, [])).toMatchObject({ suggestion: null });
+    expect(view(LADDER, Array.from({ length: 45 }, () => MISS))).toMatchObject({ suggestion: null });
+  });
+
+  it('richtet den Vorschlag nach dem Lieblingsdoppel', () => {
+    // Rest 52, drei Darts in der neuen Aufnahme.
+    const stored = storedGame('g', {
+      participants: [ANDY],
+      game: { config: LADDER, playerCount: 1, darts: [hit(20, 3), hit(9), MISS] },
+      eventOrigins: ['human', 'human', 'human'],
+    });
+    const suggestion = (preferredDouble: number | null) => {
+      const v = buildGameView(stored, players, { preferredDouble });
+      return v.type === 'cricket' ? null : v.suggestion;
+    };
+    expect(suggestion(20)).toBe('S12 D20');
+    expect(suggestion(16)).toBe('S20 D16');
+  });
+
+  it('am Ende steht das höchste Finish', () => {
+    const v = view(LADDER, [...CHECK_121, ...NINE, ...NINE, ...NINE, ...NINE]);
+    expect(v).toMatchObject({ over: true, result: 121, heading: 'Geschafft!' });
+    expect(values(v)).toEqual([
+      { label: 'Höchstes Finish', value: '121' },
+      { label: 'Gecheckt', value: '1/5' },
+      { label: 'Quote', value: '20 %' },
+      { label: 'Darts', value: '39' },
+    ]);
+  });
+
+  it('ohne Checkout gibt es kein höchstes Finish', () => {
+    const v = view(LADDER, [...NINE, ...NINE, ...NINE, ...NINE, ...NINE]);
+    expect(v).toMatchObject({ result: 0, heading: 'Kein Checkout', headline: { value: '—' } });
+  });
+});
+
 describe('Ergebnisse in Worten', () => {
   it('Einzahl und Mehrzahl', () => {
     expect(formatResult('doubles', 1)).toBe('1 Treffer');
     expect(formatResult('checkIn', 1)).toBe('1 Check-in');
     expect(formatResult('checkIn', 0)).toBe('0 Check-ins');
     expect(formatResult('scoring', 1)).toBe('1 Punkt');
+  });
+
+  it('ein Gleichstand bei 0 ist kein eingestellter Rekord', () => {
+    expect(describeRecord('bobs27', 0, 0)).toBe('Dein Rekord bleibt bei 0 Punkten.');
+    expect(describeRecord('bobs27', 0, null)).toBe('Dein erstes Ergebnis mit diesen Regeln.');
+  });
+
+  it('die Leiter nennt das Finish statt Punkten', () => {
+    expect(formatResult('ladder', 124)).toBe('124er-Finish');
+    expect(formatResult('ladder', 0)).toBe('Kein Checkout');
+    expect(describeRecord('ladder', 124, 122)).toBe('Neuer Rekord! Bisher war es ein 122er-Finish.');
+    expect(describeRecord('ladder', 121, 0)).toBe('Neuer Rekord! Bisher hattest du noch keinen Checkout.');
+    expect(describeRecord('ladder', 122, 122)).toBe('Rekord eingestellt: 122er-Finish.');
+    expect(describeRecord('ladder', 0, 122)).toBe('Dein Rekord bleibt ein 122er-Finish.');
+    expect(describeRecord('ladder', 0, 0)).toBe('Auch diesmal kein Checkout.');
+    expect(describeRecord('ladder', 0, null)).toBe('Dein erstes Ergebnis mit diesen Regeln.');
   });
 
   it('Rekord bei Treffern und Check-ins: mehr ist besser', () => {

@@ -85,6 +85,27 @@ describe('TrainingScreen', () => {
     expect(game.ok && game.value.game.config).toEqual({ type: 'checkIn', target: 25, attempts: 20 });
   });
 
+  it("startet Bob's 27 und erklärt die Regeln", async () => {
+    const { user, gameService } = await setup([ANDY]);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: "Bob's 27" }));
+    expect(screen.getByText(/Du startest mit 27 Punkten/)).toBeInTheDocument();
+    await user.click(start());
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toEqual({ type: 'bobs27' });
+  });
+
+  it('startet die 121er-Leiter mit gewählter Anzahl Versuche', async () => {
+    const { user, gameService } = await setup([ANDY]);
+    await screen.findByRole('radio', { name: 'Andy' });
+    await user.click(screen.getByRole('radio', { name: '121er-Leiter' }));
+    expect(screen.getByRole('radio', { name: '10' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '5' }));
+    await user.click(start());
+    const game = await gameService.load('id-1');
+    expect(game.ok && game.value.game.config).toEqual({ type: 'ladder', rounds: 5 });
+  });
+
   it('nach einem ausgelosten Training lässt sich „Der Reihe nach“ starten', async () => {
     const { user, gameService } = await setup([ANDY], createInMemoryStore(), {
       config: { type: 'doubles', order: 'random', dartsPerDouble: 3, sequence: [...DOUBLES_IN_ORDER].reverse() },
@@ -99,7 +120,7 @@ describe('TrainingScreen', () => {
 
   it('sagt bei den Doppel-Übungen, dass bei Bull nur die Mitte zählt', async () => {
     const { user } = await setup([ANDY]);
-    for (const name of ['Doppel-Training', 'Check-in-Training']) {
+    for (const name of ['Doppel-Training', 'Check-in-Training', "Bob's 27"]) {
       await user.click(screen.getByRole('radio', { name }));
       expect(screen.getByText(/Bei Bull zählt nur die Mitte \(50\)\./)).toBeInTheDocument();
     }

@@ -3,6 +3,7 @@ import type { ClockField } from '../../core/games/aroundTheClock';
 import { CHECK_IN_ATTEMPTS } from '../../core/games/checkIn';
 import { DOUBLES_DARTS, DOUBLES_IN_ORDER, type DoublesConfig } from '../../core/games/doubles';
 import type { TrainingConfig } from '../../core/games/game';
+import { LADDER_ROUNDS } from '../../core/games/ladder';
 import { SCORING_TARGETS, SCORING_VISITS } from '../../core/games/scoring';
 import { Choice } from './Choice';
 
@@ -79,6 +80,20 @@ export function TrainingRules({ config, onChange }: TrainingRulesProps) {
             }}
           />
         </>
+      );
+    case 'bobs27':
+      return null;
+    case 'ladder':
+      return (
+        <Choice
+          legend="Versuche"
+          name="rounds"
+          options={numbers(LADDER_ROUNDS)}
+          value={config.rounds}
+          onChange={(rounds) => {
+            onChange({ ...config, rounds });
+          }}
+        />
       );
     case 'scoring':
       return (

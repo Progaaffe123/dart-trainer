@@ -1,6 +1,7 @@
 import { parseDart, type Dart } from '../dart';
 import { err, ok, type Result } from '../result';
 import { aroundTheClockState, clockHit, type AroundTheClockConfig, type AroundTheClockState } from './aroundTheClock';
+import { bobs27State, type Bobs27Config, type Bobs27State } from './bobs27';
 import { CHECK_IN_ATTEMPTS, checkInState, type CheckInConfig, type CheckInState } from './checkIn';
 import { cricketState, type CricketConfig, type CricketState } from './cricket';
 import {
@@ -12,12 +13,26 @@ import {
   type DoublesConfig,
   type DoublesState,
 } from './doubles';
+import { LADDER_ROUNDS, ladderState, type LadderConfig, type LadderState } from './ladder';
 import { SCORING_TARGETS, SCORING_VISITS, scoringState, type ScoringConfig, type ScoringState } from './scoring';
 
 /** Alle Spiele, die allein aus einer Liste von Darts entstehen (X01 hat zusätzlich Summeneingaben). */
-export type TrainingConfig = AroundTheClockConfig | DoublesConfig | CheckInConfig | ScoringConfig;
+export type TrainingConfig =
+  | AroundTheClockConfig
+  | DoublesConfig
+  | CheckInConfig
+  | Bobs27Config
+  | LadderConfig
+  | ScoringConfig;
 export type GameConfig = TrainingConfig | CricketConfig;
-export type GameState = AroundTheClockState | DoublesState | CheckInState | ScoringState | CricketState;
+export type GameState =
+  | AroundTheClockState
+  | DoublesState
+  | CheckInState
+  | Bobs27State
+  | LadderState
+  | ScoringState
+  | CricketState;
 
 export interface Game {
   readonly config: GameConfig;
@@ -35,6 +50,8 @@ const PLAYER_LIMITS: Readonly<Record<GameConfig['type'], { min: number; max: num
   aroundTheClock: { min: 1, max: 1 },
   doubles: { min: 1, max: 1 },
   checkIn: { min: 1, max: 1 },
+  bobs27: { min: 1, max: 1 },
+  ladder: { min: 1, max: 1 },
   scoring: { min: 1, max: 1 },
   cricket: { min: 2, max: 4 },
 };
@@ -42,7 +59,7 @@ const PLAYER_LIMITS: Readonly<Record<GameConfig['type'], { min: number; max: num
 /** Liest Spielregeln aus ungeprüften Daten; `null`, wenn sie ungültig sind. */
 function parseConfig(raw: unknown): GameConfig | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { type, field, target, visits, order, dartsPerDouble, sequence, attempts } = raw as Record<string, unknown>;
+  const { type, field, target, visits, order, dartsPerDouble, sequence, attempts, rounds } = raw as Record<string, unknown>;
   switch (type) {
     case 'aroundTheClock':
       return field === 'any' || field === 'double' || field === 'triple' ? { type, field } : null;
@@ -60,6 +77,12 @@ function parseConfig(raw: unknown): GameConfig | null {
       return validTarget === undefined || validAttempts === undefined
         ? null
         : { type, target: validTarget, attempts: validAttempts };
+    }
+    case 'bobs27':
+      return { type };
+    case 'ladder': {
+      const validRounds = LADDER_ROUNDS.find((n) => n === rounds);
+      return validRounds === undefined ? null : { type, rounds: validRounds };
     }
     case 'scoring': {
       const validTarget = SCORING_TARGETS.find((t) => t === target);
@@ -93,6 +116,10 @@ function stateOf(config: GameConfig, playerCount: number, darts: readonly Dart[]
       return doublesState(config, darts);
     case 'checkIn':
       return checkInState(config, darts);
+    case 'bobs27':
+      return bobs27State(darts);
+    case 'ladder':
+      return ladderState(config, darts);
     case 'scoring':
       return scoringState(config, darts);
     case 'cricket':
@@ -113,7 +140,7 @@ export function attemptTarget(game: Game): Dart | null {
   const state = gameState(game);
   if (state.over) return null;
   if (config.type === 'checkIn') return doubleOf(config.target);
-  if (state.type === 'doubles' && state.target !== null) return doubleOf(state.target);
+  if ((state.type === 'doubles' || state.type === 'bobs27') && state.target !== null) return doubleOf(state.target);
   if (config.type === 'aroundTheClock' && state.type === 'aroundTheClock' && state.target !== null) {
     return clockHit(state.target, config.field);
   }

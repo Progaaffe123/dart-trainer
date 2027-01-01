@@ -99,7 +99,7 @@ export function GameSummary(props: GameSummaryProps) {
   const cricket = view.type === 'cricket';
   return (
     <section className="summary stack" aria-label="Zusammenfassung">
-      <h1>{cricket ? `${view.winnerName ?? ''} gewinnt!` : 'Geschafft!'}</h1>
+      <h1>{cricket ? `${view.winnerName ?? ''} gewinnt!` : view.heading}</h1>
       <p className="hint">{configSummary}</p>
       {cricket ? <CricketResult view={view} /> : <TrainingResult view={view} record={record} />}
       <HitPanel participants={hits} />

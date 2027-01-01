@@ -55,12 +55,25 @@ describe('Sicherungsdatei', () => {
     expect(r.ok && r.value.unreadable).toBe(0);
   });
 
-  it('trägt Version 2, damit eine App ohne diese Übungen zum Aktualisieren auffordert', () => {
-    expect(JSON.parse(serializeBackup(data, CREATED))).toMatchObject({ formatVersion: 2 });
+  it("sichert Bob's 27 und die 121er-Leiter samt Darts", () => {
+    const training = (id: string, config: GameConfig) =>
+      storedGame(id, {
+        participants: [{ kind: 'human', playerId: 'p1' }],
+        game: { config, playerCount: 1, darts: [{ kind: 'hit', number: 1, multiplier: 2 }, MISS] },
+        eventOrigins: ['human', 'human'],
+      });
+    const games = [training('g1', { type: 'bobs27' }), training('g2', { type: 'ladder', rounds: 20 })];
+    const r = parseBackup(serializeBackup({ ...data, games }, CREATED));
+    expect(r.ok && r.value.data.games).toEqual(games);
+    expect(r.ok && r.value.unreadable).toBe(0);
   });
 
-  it('liest weiterhin Dateien der Version 1', () => {
-    expect(parseBackup(fileWith({ formatVersion: 1 }))).toEqual({
+  it('trägt Version 3, damit eine App ohne diese Übungen zum Aktualisieren auffordert', () => {
+    expect(JSON.parse(serializeBackup(data, CREATED))).toMatchObject({ formatVersion: 3 });
+  });
+
+  it.each([1, 2])('liest weiterhin Dateien der Version %i', (formatVersion) => {
+    expect(parseBackup(fileWith({ formatVersion }))).toEqual({
       ok: true,
       value: { createdAt: CREATED, data, unreadable: 0 },
     });
@@ -90,7 +103,7 @@ describe('Sicherungsdatei', () => {
     ['abgeschnittene Datei', serializeBackup(data, CREATED).slice(0, -20), 'NOT_BACKUP'],
     ['JSON ohne Objekt', '[]', 'NOT_BACKUP'],
     ['fremde Datei', '{"format":"x"}', 'NOT_BACKUP'],
-    ['neuere Version', fileWith({ formatVersion: 3 }), 'NEWER_VERSION'],
+    ['neuere Version', fileWith({ formatVersion: 4 }), 'NEWER_VERSION'],
     ['unbekannter Abschnitt', fileWith({ turniere: [] }), 'NEWER_VERSION'],
     ['Spiel einer neueren App', fileWith({ matches: [{ ...storedMatch('m1'), schemaVersion: 3 }] }), 'NEWER_VERSION'],
     ['Training einer neueren App', fileWith({ games: [{ ...storedGame('g1'), schemaVersion: 2 }] }), 'NEWER_VERSION'],

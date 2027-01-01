@@ -13,6 +13,11 @@ export function trainingResult(state: GameState): number | null {
       return state.hits;
     case 'checkIn':
       return state.checkIns;
+    case 'bobs27':
+      // Wer ausscheidet, hat nichts gewonnen; der negative Stand wäre kein vergleichbares Ergebnis.
+      return Math.max(0, state.points);
+    case 'ladder':
+      return state.best ?? 0;
     case 'scoring':
       return state.points;
     case 'cricket':
@@ -20,7 +25,7 @@ export function trainingResult(state: GameState): number | null {
   }
 }
 
-/** Around the Clock: wenigste Darts. Sonst: meiste Treffer, Check-ins oder Punkte. */
+/** Around the Clock: wenigste Darts. Sonst: meiste Treffer, Check-ins oder Punkte, bei der Leiter das höchste Finish. */
 export function bestResult(type: TrainingType, results: readonly number[]): number | null {
   if (results.length === 0) return null;
   return type === 'aroundTheClock' ? Math.min(...results) : Math.max(...results);
@@ -45,6 +50,9 @@ export function sameConfig(a: GameConfig, b: GameConfig): boolean {
       return b.type === a.type && b.target === a.target && b.attempts === a.attempts;
     case 'scoring':
       return b.type === a.type && b.target === a.target && b.visits === a.visits;
+    case 'ladder':
+      return b.type === a.type && b.rounds === a.rounds;
+    case 'bobs27':
     case 'cricket':
       return b.type === a.type;
   }

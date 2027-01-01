@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { bestResult, compareToRecord, sameConfig, trainingResult } from './record';
 import { aroundTheClockState } from './aroundTheClock';
+import { bobs27State } from './bobs27';
 import { checkInState } from './checkIn';
 import { DOUBLES_IN_ORDER, doublesState } from './doubles';
 import { cricketState } from './cricket';
+import { ladderState } from './ladder';
 import { scoringState } from './scoring';
 import { ds } from './testDarts';
 
@@ -30,6 +32,22 @@ describe('trainingResult', () => {
     expect(trainingResult(doublesState(doubles, sixtyThree.slice(0, 62)))).toBeNull();
     const checkIn = { type: 'checkIn', target: 20, attempts: 10 } as const;
     expect(trainingResult(checkInState(checkIn, ds(Array.from({ length: 10 }, () => 'D20').join(' '))))).toBe(10);
+  });
+
+  it("Bob's 27: Punkte; wer ausscheidet, hat 0", () => {
+    const misses = ds(Array.from({ length: 15 }, () => '0').join(' '));
+    expect(trainingResult(bobs27State(misses.slice(1)))).toBeNull();
+    expect(trainingResult(bobs27State(misses))).toBe(0);
+    const doubles = [...DOUBLES_IN_ORDER].map((n) => (n === 25 ? 'BULL' : `D${String(n)}`));
+    expect(trainingResult(bobs27State(ds(doubles.map((l) => `${l} 0 0`).join(' '))))).toBe(27 + 420 + 50);
+  });
+
+  it('121er-Leiter: höchstes Finish, 0 ohne Checkout', () => {
+    const config = { type: 'ladder', rounds: 5 } as const;
+    const misses = (rounds: number) => Array.from({ length: rounds * 9 }, () => '0').join(' ');
+    expect(trainingResult(ladderState(config, ds(misses(4))))).toBeNull();
+    expect(trainingResult(ladderState(config, ds(misses(5))))).toBe(0);
+    expect(trainingResult(ladderState(config, ds(`T20 T11 D14 T20 T10 D16 ${misses(3)}`)))).toBe(122);
   });
 
   it('Cricket hat keinen Rekord', () => {
@@ -81,6 +99,11 @@ describe('sameConfig', () => {
     expect(sameConfig(checkIn, { ...checkIn, target: 16 })).toBe(false);
     expect(sameConfig(checkIn, { ...checkIn, attempts: 20 })).toBe(false);
     expect(sameConfig(checkIn, doubles)).toBe(false);
+    const ladder = { type: 'ladder', rounds: 10 } as const;
+    expect(sameConfig(ladder, { ...ladder })).toBe(true);
+    expect(sameConfig(ladder, { ...ladder, rounds: 5 })).toBe(false);
+    expect(sameConfig({ type: 'bobs27' }, { type: 'bobs27' })).toBe(true);
+    expect(sameConfig({ type: 'bobs27' }, ladder)).toBe(false);
     expect(sameConfig(clock, scoring)).toBe(false);
     expect(sameConfig(scoring, clock)).toBe(false);
     expect(sameConfig({ type: 'cricket' }, { type: 'cricket' })).toBe(true);

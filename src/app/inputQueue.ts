@@ -1,4 +1,5 @@
 import { gameState } from '../core/games/game';
+import { DARTS_PER_VISIT } from '../core/games/visits';
 import { computeState } from '../core/x01/match';
 import type { Result } from '../core/result';
 import type { AppError } from './appError';
@@ -56,9 +57,14 @@ function blockedMatch(input: QueuedInput, stored: StoredMatch): DiscardReason | 
   return input.kind === 'score' && endedEarly ? 'visitEnded' : null;
 }
 
-function blockedGame(_input: QueuedInput<StoredGame>, stored: StoredGame): DiscardReason | null {
+function blockedGame(input: QueuedInput<StoredGame>, stored: StoredGame): DiscardReason | null {
   const state = gameState(stored.game);
   if (state.over) return 'gameEnded';
+  if (state.type === 'ladder') {
+    // Wie bei X01: Tipps nach einem frühen Bust oder Checkout galten noch der alten Aufnahme.
+    const endedEarly = state.visitEnd !== null && state.currentVisit.length < DARTS_PER_VISIT;
+    return input.kind === 'score' && endedEarly ? 'visitEnded' : null;
+  }
   return state.type === 'cricket' && stored.participants[state.currentPlayer]?.kind === 'bot' ? 'botTurn' : null;
 }
 

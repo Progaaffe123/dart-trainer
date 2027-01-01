@@ -22,12 +22,25 @@ export function TrainingBoard({ view, record }: TrainingBoardProps) {
       <div className="training__head">
         <span className="training__label">
           {view.playerName} · {view.headline.label}
+          {view.visitEnd !== null && (
+            <>
+              {' · '}
+              <strong className={view.visitEnd === 'Bust' ? 'training__end training__end--bust' : 'training__end'}>
+                {view.visitEnd}
+              </strong>
+            </>
+          )}
         </span>
         <span className="training__headline" aria-label={`${view.headline.label}: ${view.headline.value}`}>
           {view.headline.value}
         </span>
       </div>
       <VisitDarts name={view.playerName} darts={view.visit} />
+      {view.suggestion !== null && (
+        <p className="training__suggestion" role="group" aria-label="Vorschlag">
+          {view.suggestion}
+        </p>
+      )}
       <dl className="training__values">
         {values.map((v) => (
           <div key={v.label}>
