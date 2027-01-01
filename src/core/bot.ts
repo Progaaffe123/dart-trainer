@@ -161,10 +161,12 @@ interface Accuracy {
   /** Anteil ganz neben die Scheibe, wenn auf ein Triple gezielt wird. */
   off: number;
   /**
-   * Anfänger-Streuung: Anteil, der irgendwo auf der Scheibe landet (zufällige Zahl), beim Triple
-   * und bei Fehlwürfen auf Single und Doppel. 0 ab der früheren Stufe Leicht (Ø 35).
+   * Streuung: Anteil, der irgendwo auf der Scheibe landet (zufällige Zahl), beim Triple und bei
+   * Fehlwürfen auf Single und Doppel. Beim Anfänger groß, bei Schwer und Profi klein, 0 erst bei Ø 110.
    */
   scatter: number;
+  /** Chance je Dart in T20 der laufenden Aufnahme, wegen der blockierten T20 auf T19 zu wechseln. */
+  block19: number;
   /** Chance je Aufnahme, beim Scoren auf T19 statt T20 zu gehen. */
   switch19: number;
   /** Ebenso für T18. */
@@ -175,28 +177,28 @@ interface Accuracy {
 const CALIBRATION: readonly (Accuracy & { average: number })[] = [
   {
     average: 20, triple: 0.01, tripleToSingle: 0.23, double: 0.035, bull: 0.015, single: 0.3,
-    wide: 0.13, off: 0.08, scatter: 0.3, switch19: 0.42, switch18: 0.16,
+    wide: 0.13, off: 0.08, scatter: 0.3, block19: 0, switch19: 0.42, switch18: 0.16,
   },
   // Leicht: Anfänger. Trifft die angepeilte Zahl nur in gut einem Drittel der Würfe.
   {
     average: 24, triple: 0.012, tripleToSingle: 0.32, double: 0.07, bull: 0.025, single: 0.32,
-    wide: 0.11, off: 0.06, scatter: 0.24, switch19: 0.4, switch18: 0.15,
+    wide: 0.11, off: 0.06, scatter: 0.24, block19: 0, switch19: 0.4, switch18: 0.15,
   },
   {
     average: 35, triple: 0.05, tripleToSingle: 0.53, double: 0.105, bull: 0.035, single: 0.6,
-    wide: 0.07, off: 0.015, scatter: 0, switch19: 0.3, switch18: 0.1,
+    wide: 0.07, off: 0.015, scatter: 0.08, block19: 0, switch19: 0.3, switch18: 0.1,
   },
   {
-    average: 55, triple: 0.12, tripleToSingle: 0.68, double: 0.22, bull: 0.08, single: 0.74,
-    wide: 0.04, off: 0, scatter: 0, switch19: 0.24, switch18: 0.08,
+    average: 55, triple: 0.12, tripleToSingle: 0.66, double: 0.22, bull: 0.08, single: 0.74,
+    wide: 0.04, off: 0.005, scatter: 0.05, block19: 0.1, switch19: 0.24, switch18: 0.08,
   },
   {
-    average: 80, triple: 0.3, tripleToSingle: 0.62, double: 0.38, bull: 0.15, single: 0.85,
-    wide: 0.02, off: 0, scatter: 0, switch19: 0.14, switch18: 0.03,
+    average: 80, triple: 0.3, tripleToSingle: 0.59, double: 0.38, bull: 0.15, single: 0.85,
+    wide: 0.02, off: 0, scatter: 0.012, block19: 0.3, switch19: 0.08, switch18: 0.03,
   },
   {
     average: 110, triple: 0.6, tripleToSingle: 0.25, double: 0.55, bull: 0.25, single: 0.95,
-    wide: 0, off: 0, scatter: 0, switch19: 0.04, switch18: 0,
+    wide: 0, off: 0, scatter: 0, block19: 0.35, switch19: 0.04, switch18: 0,
   },
 ];
 
@@ -225,6 +227,7 @@ function accuracy({ targetAverage }: BotSkill): Accuracy {
     wide: mix('wide'),
     off: mix('off'),
     scatter: mix('scatter'),
+    block19: mix('block19'),
     switch19: mix('switch19'),
     switch18: mix('switch18'),
   };
@@ -285,8 +288,8 @@ export function throwAt(target: Dart, skill: BotSkill, rng: Rng): Dart {
 }
 
 /**
- * Anfänger-Fehlwurf irgendwohin auf die Scheibe; `null`, wenn nicht. Ohne Streuung wird kein
- * Zufallswert verbraucht, damit Schwer und Profi genau wie bisher werfen.
+ * Fehlwurf irgendwohin auf die Scheibe; `null`, wenn nicht. Ohne Streuung (Ø 110) wird kein
+ * Zufallswert verbraucht.
  */
 function scattered(acc: Accuracy, rng: Rng): Dart | null {
   if (acc.scatter === 0) return null;
@@ -305,9 +308,28 @@ function scoringNumber(first: Dart | undefined, acc: Accuracy, rng: Rng): number
   return AREA_18.includes(first.number) ? 18 : 20;
 }
 
-/** Dart in der Scoring-Phase: wechselndes Feld, und manchmal klebt die Gruppe am selben Fehler. */
+/**
+ * Steckt schon ein Dart in T20, weicht der Bot je Dart mit `block19` auf T19 aus. Ist er schon
+ * ausgewichen (letzter Dart im Bereich der 19), bleibt er dort. Ohne Wechselneigung (Leicht) wird
+ * kein Zufallswert verbraucht.
+ */
+function blockedTo19(visit: readonly Dart[], acc: Accuracy, rng: Rng): boolean {
+  if (acc.block19 === 0) return false;
+  const inT20 = visit.filter((dart) => dart.kind === 'hit' && dart.number === 20 && dart.multiplier === 3).length;
+  if (inT20 === 0) return false;
+  const last = visit[visit.length - 1];
+  if (last?.kind === 'hit' && AREA_19.includes(last.number)) return true;
+  return rng() < Math.min(1, acc.block19 * inT20);
+}
+
+/**
+ * Dart in der Scoring-Phase: wechselndes Feld, Ausweichen bei blockierter T20, und manchmal klebt
+ * die Gruppe am selben Fehler.
+ */
 function scoringDart(visit: readonly Dart[], skill: BotSkill, rng: Rng): Dart {
-  const number = scoringNumber(visit[0], accuracy(skill), rng);
+  const acc = accuracy(skill);
+  const chosen = scoringNumber(visit[0], acc, rng);
+  const number = chosen === 20 && blockedTo19(visit, acc, rng) ? 19 : chosen;
   const last = visit[visit.length - 1];
   if (last?.kind === 'hit' && last.multiplier === 1 && last.number !== number && rng() < GROUPING) return last;
   return throwAt(hit(number, 3), skill, rng);
